@@ -16,6 +16,8 @@ import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.GitRepositoryConfig
 import de.fisch981.gitsyncer.model.SyncResult
+import de.fisch981.gitsyncer.ui.theme.AppStrings
+import de.fisch981.gitsyncer.ui.theme.getAppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -53,37 +55,46 @@ class GitSyncWorker(
             return@withContext Result.success()
         }
 
+        val notifyOnlyOnChanges = repoStore.notifyOnlyOnChanges.value
+        val strings = getAppStrings(repoStore.appLanguage.value)
         var anyFailed = false
 
-        for (repo in reposToSync) {
-            if (GitManager.isSyncCancelled(repo.id)) continue
+        reposToSync.forEachIndexed { index, repo ->
+            if (GitManager.isSyncCancelled(repo.id)) return@forEachIndexed
             repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
-            showProgressNotification(repo.name, "Synchronisiere...")
+            val progressTitle = if (reposToSync.size > 1) {
+                "(${index + 1}/${reposToSync.size}) ${repo.name}"
+            } else {
+                repo.name
+            }
+            showProgressNotification(progressTitle, strings.notifSyncing)
 
             val result = gitManager.sync(repo) { message, _ ->
-                showProgressNotification(repo.name, message)
+                showProgressNotification(progressTitle, message)
             }
 
             if (GitManager.isSyncCancelled(repo.id) || result.message.contains("abgebrochen", ignoreCase = true)) {
-                repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", "Synchronisation abgebrochen")
-                continue
+                repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.statusCancelled)
+                return@forEachIndexed
             }
 
             if (result.success) {
                 repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                showCompletionNotification(repo, result)
+                if (!notifyOnlyOnChanges || result.hasChanges) {
+                    showCompletionNotification(repo, result, strings)
+                }
             } else {
                 anyFailed = true
                 val status = if (result.conflicts.isNotEmpty()) "CONFLICT" else "FAILED"
                 repoStore.updateRepoSyncStatus(repo.id, status, result.message)
-                showCompletionNotification(repo, result)
+                showCompletionNotification(repo, result, strings)
             }
         }
 
         // Laufende Fortschritts-Benachrichtigung nach Abschluss entfernen
         notificationManager.cancel(NOTIFICATION_ID_PROGRESS)
 
-        if (anyFailed) Result.retry() else Result.success()
+        if (anyFailed && targetRepoId != null && !isManual) Result.retry() else Result.success()
     }
 
     private fun createNotificationChannels() {
@@ -123,7 +134,7 @@ class GitSyncWorker(
         notificationManager.notify(NOTIFICATION_ID_PROGRESS, notification)
     }
 
-    private fun showCompletionNotification(repo: GitRepositoryConfig, result: SyncResult) {
+    private fun showCompletionNotification(repo: GitRepositoryConfig, result: SyncResult, strings: AppStrings) {
         val notifId = repoNotificationId(repo.id)
         val isError = !result.success
         val apkFile = if (repo.releaseApksOnly) findLatestApk(repo, result.downloadedApkPath) else null
@@ -179,33 +190,38 @@ class GitSyncWorker(
             ?: apkVersionName?.let { if (it.startsWith("v", ignoreCase = true)) it else "v$it" }
 
         val title = when {
-            isError -> "${repo.name}: Synchronisation fehlgeschlagen"
+            isError -> strings.notifSyncFailedTitle.format(repo.name)
             repo.releaseApksOnly -> {
                 if (!versionTag.isNullOrBlank()) {
-                    "${repo.name} ($versionTag): APK heruntergeladen"
+                    strings.notifApkDownloadedTitleWithVersion.format(repo.name, versionTag)
                 } else {
-                    "${repo.name}: APK heruntergeladen"
+                    strings.notifApkDownloadedTitle.format(repo.name)
                 }
             }
-            else -> "${repo.name}: Synchronisiert"
+            result.hasChanges -> strings.notifSyncedTitle.format(repo.name)
+            else -> strings.notifUpToDateTitle.format(repo.name)
         }
 
         val text = when {
-            isError -> "${result.message} • Tippen für Einstellungen"
+            isError -> "${result.message} • ${strings.notifTapForSettings}"
             repo.releaseApksOnly -> {
                 val apkName = apkFile?.name
                 val base = if (result.message.isNotBlank()) {
                     result.message
                 } else {
-                    if (!versionTag.isNullOrBlank()) "Release $versionTag heruntergeladen" else "APK heruntergeladen"
+                    if (!versionTag.isNullOrBlank()) {
+                        strings.notifReleaseDownloaded.format(versionTag)
+                    } else {
+                        strings.notifApkDownloaded
+                    }
                 }
                 if (apkName != null && !base.contains(apkName)) {
-                    "$base ($apkName) • Tippen zum Installieren"
+                    "$base ($apkName) • ${strings.notifTapToInstall}"
                 } else {
-                    "$base • Tippen zum Installieren"
+                    "$base • ${strings.notifTapToInstall}"
                 }
             }
-            else -> "${result.message} • Tippen zum Öffnen des Ordners"
+            else -> "${result.message} • ${strings.notifTapToOpenFolder}"
         }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID_COMPLETED)
@@ -218,12 +234,16 @@ class GitSyncWorker(
             .setContentIntent(pendingIntent)
 
         if (!isError && repo.releaseApksOnly && pendingIntent != null) {
-            val installLabel = if (!versionTag.isNullOrBlank()) "Installieren ($versionTag)" else "Installieren"
+            val installLabel = if (!versionTag.isNullOrBlank()) {
+                strings.notifActionInstallWithVersion.format(versionTag)
+            } else {
+                strings.notifActionInstall
+            }
             builder.addAction(android.R.drawable.stat_sys_download_done, installLabel, pendingIntent)
         } else if (!isError && !repo.releaseApksOnly && pendingIntent != null) {
-            builder.addAction(android.R.drawable.ic_menu_agenda, "Ordner öffnen", pendingIntent)
+            builder.addAction(android.R.drawable.ic_menu_agenda, strings.notifActionOpenFolder, pendingIntent)
         } else if (isError && pendingIntent != null) {
-            builder.addAction(android.R.drawable.ic_menu_preferences, "Einstellungen", pendingIntent)
+            builder.addAction(android.R.drawable.ic_menu_preferences, strings.notifActionSettings, pendingIntent)
         }
 
         notificationManager.notify(notifId, builder.build())

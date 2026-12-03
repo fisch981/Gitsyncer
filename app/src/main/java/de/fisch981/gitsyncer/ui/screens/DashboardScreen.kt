@@ -110,6 +110,9 @@ fun DashboardScreen(
                             }
                             isSyncingAll = true
                             syncAllJob = coroutineScope.launch {
+                                var updatedCount = 0
+                                var unchangedCount = 0
+                                var failedCount = 0
                                 for (repo in activeRepos) {
                                     if (!isSyncingAll) break
                                     GitManager.resetCancelFlag(repo.id)
@@ -123,14 +126,21 @@ fun DashboardScreen(
                                     }
                                     if (res.success) {
                                         repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
+                                        if (res.hasChanges) updatedCount++ else unchangedCount++
                                     } else {
+                                        failedCount++
                                         val status = if (res.conflicts.isNotEmpty()) "CONFLICT" else if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
                                         repoStore.updateRepoSyncStatus(repo.id, status, res.message)
                                     }
                                 }
                                 isSyncingAll = false
                                 syncAllJob = null
-                                Toast.makeText(context, "${activeRepos.size} Repositories: ${strings.statusSuccess}", Toast.LENGTH_SHORT).show()
+                                val summaryMsg = when {
+                                    failedCount > 0 -> strings.syncSummaryWithErrors.format(updatedCount, unchangedCount, failedCount)
+                                    updatedCount > 0 -> strings.syncSummaryUpdated.format(updatedCount, unchangedCount)
+                                    else -> strings.syncSummaryAllUpToDate.format(activeRepos.size)
+                                }
+                                Toast.makeText(context, summaryMsg, Toast.LENGTH_SHORT).show()
                             }
                         },
                         enabled = repositories.any { it.isEnabled }
@@ -249,12 +259,53 @@ fun DashboardScreen(
                     }
                 }
             } else {
+                val pausedCount = repositories.count { !it.isEnabled }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (pausedCount > 0) {
+                        item(key = "enable_all_banner") {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = strings.enableAllRepos.format(pausedCount),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FilledTonalButton(
+                                        onClick = {
+                                            val count = repoStore.enableAllRepositories()
+                                            Toast.makeText(
+                                                context,
+                                                strings.allReposEnabledToast.format(count),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.Default.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(strings.active)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     items(sortedRepositories, key = { it.id }) { repo ->
                         RepositoryCard(
                             repo = repo,
@@ -279,7 +330,11 @@ fun DashboardScreen(
                                     }
                                     if (res.success) {
                                         repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                        val msg = if (repo.releaseApksOnly) "${repo.name}: ${res.message}" else "${repo.name}: ${strings.statusSuccess}!"
+                                        val msg = when {
+                                            repo.releaseApksOnly -> "${repo.name}: ${res.message}"
+                                            !res.hasChanges -> "${repo.name}: ${strings.alreadyUpToDate}"
+                                            else -> "${repo.name}: ${strings.statusSuccess}!"
+                                        }
                                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                     } else {
                                         val status = if (res.conflicts.isNotEmpty()) "CONFLICT" else if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"

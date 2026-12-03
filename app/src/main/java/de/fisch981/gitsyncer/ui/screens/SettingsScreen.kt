@@ -50,6 +50,7 @@ fun SettingsScreen(
     val savedUser by repoStore.githubUser.collectAsState()
     val savedBaseDir by repoStore.defaultBaseDir.collectAsState()
     val currentLang by repoStore.appLanguage.collectAsState()
+    val notifyOnlyOnChanges by repoStore.notifyOnlyOnChanges.collectAsState()
 
     var tokenInput by remember(savedToken) { mutableStateOf(savedToken) }
     var isPasswordVisible by remember { mutableStateOf(false) }
@@ -150,6 +151,39 @@ fun SettingsScreen(
                                 } else null
                             )
                         }
+                    }
+                }
+            }
+
+            // Notifications Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(strings.notificationsSectionTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(strings.notifyOnlyOnChangesTitle, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                strings.notifyOnlyOnChangesDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = notifyOnlyOnChanges,
+                            onCheckedChange = { repoStore.setNotifyOnlyOnChanges(it) }
+                        )
                     }
                 }
             }

@@ -35,6 +35,9 @@ class RepositoryStore(private val context: Context) {
     private val _appLanguage = MutableStateFlow("system")
     val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
 
+    private val _notifyOnlyOnChanges = MutableStateFlow(true)
+    val notifyOnlyOnChanges: StateFlow<Boolean> = _notifyOnlyOnChanges.asStateFlow()
+
     init {
         loadRepositories()
         loadSshKeys()
@@ -46,12 +49,19 @@ class RepositoryStore(private val context: Context) {
         _githubUser.value = prefs.getString(KEY_GITHUB_USER, "") ?: ""
         _defaultBaseDir.value = prefs.getString(KEY_BASE_DIR, defaultStoragePath) ?: defaultStoragePath
         _appLanguage.value = prefs.getString(KEY_APP_LANGUAGE, "system") ?: "system"
+        _notifyOnlyOnChanges.value = prefs.getBoolean(KEY_NOTIFY_ONLY_ON_CHANGES, true)
     }
 
     @Synchronized
     fun setAppLanguage(lang: String) {
         _appLanguage.value = lang
         prefs.edit().putString(KEY_APP_LANGUAGE, lang).apply()
+    }
+
+    @Synchronized
+    fun setNotifyOnlyOnChanges(enabled: Boolean) {
+        _notifyOnlyOnChanges.value = enabled
+        prefs.edit().putBoolean(KEY_NOTIFY_ONLY_ON_CHANGES, enabled).apply()
     }
 
     @Synchronized
@@ -240,6 +250,30 @@ class RepositoryStore(private val context: Context) {
         }
     }
 
+    @Synchronized
+    fun enableAllRepositories(): Int {
+        val current = _repositories.value
+        val newlyEnabled = mutableListOf<GitRepositoryConfig>()
+        val updatedList = current.map { repo ->
+            if (!repo.isEnabled) {
+                val enabledRepo = repo.copy(isEnabled = true)
+                newlyEnabled.add(enabledRepo)
+                enabledRepo
+            } else {
+                repo
+            }
+        }
+        if (newlyEnabled.isEmpty()) return 0
+        val sorted = updatedList.sortedWith(
+            compareByDescending<GitRepositoryConfig> { it.isEnabled }
+                .thenBy { it.name.lowercase() }
+        )
+        _repositories.value = sorted
+        prefs.edit().putString(KEY_REPOSITORIES, gson.toJson(sorted)).apply()
+        newlyEnabled.forEach { SyncScheduler.scheduleRepo(context, it) }
+        return newlyEnabled.size
+    }
+
     fun getRepository(id: String): GitRepositoryConfig? {
         return _repositories.value.firstOrNull { it.id == id }
     }
@@ -277,6 +311,7 @@ class RepositoryStore(private val context: Context) {
         private const val KEY_GITHUB_USER = "global_github_user"
         private const val KEY_BASE_DIR = "default_base_dir"
         private const val KEY_APP_LANGUAGE = "app_language"
+        private const val KEY_NOTIFY_ONLY_ON_CHANGES = "notify_only_on_changes"
 
         @Volatile
         private var INSTANCE: RepositoryStore? = null

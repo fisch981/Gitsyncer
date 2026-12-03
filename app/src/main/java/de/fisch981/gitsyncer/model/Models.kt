@@ -78,5 +78,6 @@ data class SyncResult(
     val commitsPushed: Int = 0,
     val conflicts: List<String> = emptyList(),
     val downloadedApkPath: String? = null,
-    val releaseTag: String? = null
+    val releaseTag: String? = null,
+    val hasChanges: Boolean = false
 )

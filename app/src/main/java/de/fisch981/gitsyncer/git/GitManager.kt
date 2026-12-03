@@ -291,7 +291,7 @@ class GitManager(private val context: Context) {
                             e.printStackTrace()
                         }
                         git.close()
-                        return SyncResult(success = true, message = "Clone completed successfully")
+                        return SyncResult(success = true, message = "Clone completed successfully", hasChanges = true)
                     } catch (e: org.eclipse.jgit.api.errors.CanceledException) {
                         targetDir.listFiles()?.forEach { it.deleteRecursively() }
                         return SyncResult(success = false, message = "Klon-Vorgang durch Benutzer abgebrochen")
@@ -569,7 +569,8 @@ class GitManager(private val context: Context) {
                     success = true,
                     message = "Release ${release.tag_name} ist bereits aktuell (${apkAssets.size} APK)",
                     downloadedApkPath = latestLocalApk?.absolutePath,
-                    releaseTag = release.tag_name
+                    releaseTag = release.tag_name,
+                    hasChanges = false
                 )
             }
         }
@@ -613,7 +614,8 @@ class GitManager(private val context: Context) {
             success = true,
             message = "Release ${release.tag_name} heruntergeladen (${apkAssets.size} APK)",
             downloadedApkPath = latestDownloadedApk?.absolutePath,
-            releaseTag = release.tag_name
+            releaseTag = release.tag_name,
+            hasChanges = true
         )
     }
 
@@ -628,12 +630,14 @@ class GitManager(private val context: Context) {
         if (config.releaseApksOnly) {
             return syncReleaseApksInternal(config, forceDownload = false, progressListener = progressListener)
         }
+        var hasChanges = false
         val targetDir = File(config.localPath)
         if (!isGitRepo(config.localPath)) {
             // Need initial clone
             progressListener?.invoke("Initial clone starting...", 10)
             val cloneRes = cloneRepository(config, progressListener)
             if (!cloneRes.success) return cloneRes
+            hasChanges = true
         }
 
         var repository: Repository? = null
@@ -740,6 +744,7 @@ class GitManager(private val context: Context) {
                         .setAuthor(author)
                         .setCommitter(author)
                         .call()
+                    hasChanges = true
                 }
             }
 
@@ -749,6 +754,7 @@ class GitManager(private val context: Context) {
                     return SyncResult(success = false, message = "Synchronisation durch Benutzer abgebrochen")
                 }
                 progressListener?.invoke("Pulling from remote...", 65)
+                val headBeforePull = try { repository.resolve(Constants.HEAD) } catch (_: Throwable) { null }
                 val monitor = object : ProgressMonitor {
                     override fun start(totalTasks: Int) {}
                     override fun beginTask(title: String?, totalWork: Int) {
@@ -790,7 +796,11 @@ class GitManager(private val context: Context) {
                         conflicts = conflicts
                     )
                 }
-                commitsPulled = 1
+                val headAfterPull = try { repository.resolve(Constants.HEAD) } catch (_: Throwable) { null }
+                if (headBeforePull != headAfterPull) {
+                    commitsPulled = 1
+                    hasChanges = true
+                }
             }
 
             // 3. Push to remote
@@ -823,14 +833,17 @@ class GitManager(private val context: Context) {
                 }
                 for (pushRes in pushResults) {
                     for (update in pushRes.remoteUpdates) {
-                        if (update.status == RemoteRefUpdate.Status.OK || update.status == RemoteRefUpdate.Status.UP_TO_DATE) {
+                        if (update.status == RemoteRefUpdate.Status.OK) {
                             commitsPushed++
+                            hasChanges = true
+                        } else if (update.status == RemoteRefUpdate.Status.UP_TO_DATE) {
+                            // No new commits pushed
                         } else if (update.status == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) {
                             return SyncResult(
                                 success = false,
                                 message = "Push abgelehnt (Non-Fast-Forward): Remote hat neuere Änderungen. Bitte 'Repository sauber neu klonen (Reset)' ausführen."
                             )
-                        } else if (update.status != RemoteRefUpdate.Status.OK) {
+                        } else {
                             return SyncResult(
                                 success = false,
                                 message = "Push fehlgeschlagen: ${update.status} ${update.message ?: ""}"
@@ -855,9 +868,10 @@ class GitManager(private val context: Context) {
             progressListener?.invoke("Sync complete!", 100)
             SyncResult(
                 success = true,
-                message = "Synchronized successfully",
+                message = if (hasChanges) "Synchronized successfully" else "Already up to date",
                 commitsPulled = commitsPulled,
-                commitsPushed = commitsPushed
+                commitsPushed = commitsPushed,
+                hasChanges = hasChanges
             )
         } catch (e: org.eclipse.jgit.api.errors.CanceledException) {
             SyncResult(success = false, message = "Synchronisation durch Benutzer abgebrochen")
@@ -869,7 +883,7 @@ class GitManager(private val context: Context) {
                 progressListener?.invoke("Bereinige lokale Branch-Referenz und klone neu...", 10)
                 val recloneRes = recloneRepository(config, progressListener)
                 if (recloneRes.success) {
-                    SyncResult(success = true, message = "Automatische Reparatur & Synchronisation erfolgreich")
+                    SyncResult(success = true, message = "Automatische Reparatur & Synchronisation erfolgreich", hasChanges = true)
                 } else {
                     SyncResult(success = false, message = "Branch-Fehler: ${e.localizedMessage}")
                 }

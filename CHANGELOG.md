@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.5.0] - 2026-12-03
+
+### Geändert / Hinzugefügt
+- Benachrichtigungen nur bei Änderungen/neuen APK-Versionen (unveränderte Repos still syncen), Alle-Repos-aktivieren-Aktion & genauere Änderungserkennung / Notify only on actual repo or APK changes (quiet sync for unchanged repos), Enable-All action & accurate change detection
+
 ## [1.4.2] - 2026-11-23
 
 ### Geändert / Hinzugefügt
