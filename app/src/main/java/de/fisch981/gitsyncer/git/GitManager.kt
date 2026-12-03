@@ -44,28 +44,45 @@ class GitManager(private val context: Context) {
                 msg.contains("closed by peer") ||
                 t is java.net.SocketException ||
                 t is java.net.SocketTimeoutException ||
+                t is java.net.UnknownHostException ||
+                t is java.net.ConnectException ||
                 t is java.io.InterruptedIOException ||
                 t is org.eclipse.jgit.errors.TransportException
     }
 
     private fun isTransientNetworkErrorMsg(msg: String?): Boolean {
         if (msg == null) return false
+        if (isOfflineOrDnsError(msg)) return true
         val m = msg.lowercase()
-        return m.contains("connection abort") ||
-                m.contains("connection reset") ||
-                m.contains("recv failed") ||
-                m.contains("timed out") ||
+        return m.contains("recv failed") ||
                 m.contains("timeout") ||
                 m.contains("broken pipe") ||
                 m.contains("unexpected end of file") ||
                 m.contains("premature eof") ||
-                m.contains("software caused connection abort") ||
                 m.contains("closed by peer") ||
                 m.contains("socketexception") ||
                 m.contains("transportexception")
     }
 
     companion object {
+        fun isOfflineOrDnsError(msg: String?): Boolean {
+            if (msg.isNullOrBlank()) return false
+            val m = msg.lowercase()
+            return m.contains("unable to resolve host") ||
+                    m.contains("no address associated with hostname") ||
+                    m.contains("unknownhostexception") ||
+                    m.contains("network is unreachable") ||
+                    m.contains("failed to connect") ||
+                    m.contains("enetunreach") ||
+                    m.contains("eai_nodata") ||
+                    m.contains("eai_again") ||
+                    m.contains("connection timed out") ||
+                    m.contains("timed out") ||
+                    m.contains("software caused connection abort") ||
+                    m.contains("connection reset") ||
+                    m.contains("connection abort")
+        }
+
         private val repoLocks = ConcurrentHashMap<String, Any>()
         private val cancelFlags = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicBoolean>()
         private val activeTransports = ConcurrentHashMap<String, Transport>()

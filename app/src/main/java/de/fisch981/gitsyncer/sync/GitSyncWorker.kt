@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -55,12 +57,19 @@ class GitSyncWorker(
             return@withContext Result.success()
         }
 
+        if (!hasValidatedInternet()) {
+            return@withContext if (!isManual) Result.retry() else Result.success()
+        }
+
         val notifyOnlyOnChanges = repoStore.notifyOnlyOnChanges.value
         val strings = getAppStrings(repoStore.appLanguage.value)
         var anyFailed = false
+        var hadTransientNetworkError = false
 
-        reposToSync.forEachIndexed { index, repo ->
-            if (GitManager.isSyncCancelled(repo.id)) return@forEachIndexed
+        for ((index, repo) in reposToSync.withIndex()) {
+            if (GitManager.isSyncCancelled(repo.id)) continue
+            val previousStatus = if (repo.lastSyncStatus == "RUNNING") "IDLE" else repo.lastSyncStatus
+            val previousError = repo.lastErrorMessage
             repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
             val progressTitle = if (reposToSync.size > 1) {
                 "(${index + 1}/${reposToSync.size}) ${repo.name}"
@@ -75,7 +84,7 @@ class GitSyncWorker(
 
             if (GitManager.isSyncCancelled(repo.id) || result.message.contains("abgebrochen", ignoreCase = true)) {
                 repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.statusCancelled)
-                return@forEachIndexed
+                continue
             }
 
             if (result.success) {
@@ -83,6 +92,11 @@ class GitSyncWorker(
                 if (!notifyOnlyOnChanges || result.hasChanges) {
                     showCompletionNotification(repo, result, strings)
                 }
+            } else if (GitManager.isOfflineOrDnsError(result.message)) {
+                // Transient offline/DNS error (e.g. Battery Saver): restore previous status silently and stop batch
+                repoStore.updateRepoSyncStatus(repo.id, previousStatus, previousError, repo.lastSyncTimestamp)
+                hadTransientNetworkError = true
+                break
             } else {
                 anyFailed = true
                 val status = if (result.conflicts.isNotEmpty()) "CONFLICT" else "FAILED"
@@ -94,7 +108,16 @@ class GitSyncWorker(
         // Laufende Fortschritts-Benachrichtigung nach Abschluss entfernen
         notificationManager.cancel(NOTIFICATION_ID_PROGRESS)
 
-        if (anyFailed && targetRepoId != null && !isManual) Result.retry() else Result.success()
+        if ((anyFailed || hadTransientNetworkError) && !isManual) Result.retry() else Result.success()
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private fun createNotificationChannels() {

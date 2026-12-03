@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.5.1] - 2026-12-03
+
+### Geändert / Hinzugefügt
+- Offline-/DNS-Fehler (z.B. im Energiesparmodus) still abfangen statt Fehler-Benachrichtigungen pro Repo auszulösen / Silently handle transient offline/DNS errors (e.g. during Battery Saver) instead of spamming per-repo error notifications
+
 ## [1.5.0] - 2026-12-03
 
 ### Geändert / Hinzugefügt
