@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.5.2] - 2026-12-06
+
+### Geändert / Hinzugefügt
+- APK-Installations-Benachrichtigung bleibt bei noch nicht installierten Updates erhalten und erscheint auch beim In-App-Sync / Keep APK install notification for downloaded but not yet installed updates and also show it after in-app sync
+
 ## [1.5.1] - 2026-12-03
 
 ### Geändert / Hinzugefügt

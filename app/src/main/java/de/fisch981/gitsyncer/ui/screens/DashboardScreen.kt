@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.GitRepositoryConfig
+import de.fisch981.gitsyncer.sync.GitSyncWorker
 import de.fisch981.gitsyncer.ui.theme.GitGreen
 import de.fisch981.gitsyncer.ui.theme.GitRed
 import de.fisch981.gitsyncer.ui.theme.LocalAppStrings
@@ -127,6 +128,15 @@ fun DashboardScreen(
                                     if (res.success) {
                                         repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
                                         if (res.hasChanges) updatedCount++ else unchangedCount++
+                                        if (repo.releaseApksOnly) {
+                                            val apkPending = GitSyncWorker.isApkUpdatePending(
+                                                context,
+                                                GitSyncWorker.findLatestApk(repo, res.downloadedApkPath)
+                                            )
+                                            if (res.hasChanges || apkPending) {
+                                                GitSyncWorker.showCompletionNotification(context, repo, res, strings, apkPending)
+                                            }
+                                        }
                                     } else {
                                         failedCount++
                                         val status = if (res.conflicts.isNotEmpty()) "CONFLICT" else if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
@@ -330,6 +340,15 @@ fun DashboardScreen(
                                     }
                                     if (res.success) {
                                         repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
+                                        if (repo.releaseApksOnly) {
+                                            val apkPending = GitSyncWorker.isApkUpdatePending(
+                                                context,
+                                                GitSyncWorker.findLatestApk(repo, res.downloadedApkPath)
+                                            )
+                                            if (res.hasChanges || apkPending) {
+                                                GitSyncWorker.showCompletionNotification(context, repo, res, strings, apkPending)
+                                            }
+                                        }
                                         val msg = when {
                                             repo.releaseApksOnly -> "${repo.name}: ${res.message}"
                                             !res.hasChanges -> "${repo.name}: ${strings.alreadyUpToDate}"
