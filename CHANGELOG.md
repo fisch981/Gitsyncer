@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.6.0] - 2026-12-06
+
+### Geändert / Hinzugefügt
+- Plus-Symbol zum Hinzufügen neuer Repos in die obere Leiste verschoben; beim GitHub-Import werden bereits vorhandene Repos ausgeblendet / Moved Add Repository (+) button to top bar; hide already added repositories in GitHub import dialog
+
 ## [1.5.3] - 2026-12-06
 
 ### Geändert / Hinzugefügt

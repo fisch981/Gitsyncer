@@ -88,6 +88,9 @@ fun DashboardScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onAddRepo) {
+                        Icon(Icons.Default.Add, contentDescription = strings.addRepository)
+                    }
                     IconButton(
                         onClick = {
                             if (isSyncingAll) {
@@ -169,14 +172,6 @@ fun DashboardScreen(
                     }
                 }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddRepo,
-                containerColor = MaterialTheme.colorScheme.primary
-            ) {
-                Icon(Icons.Default.Add, contentDescription = strings.addRepository)
-            }
         }
     ) { padding ->
         Column(

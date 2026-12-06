@@ -177,6 +177,7 @@ data class AppStrings(
     val filterReposPlaceholder: String,
     val loadingGithubRepos: String,
     val noMatchingReposFound: String,
+    val allGithubReposAlreadyAdded: String,
     val repoAppliedToast: String,
 
     // Repo Detail
@@ -294,7 +295,7 @@ val GermanStrings = AppStrings(
     syncAllActive = "Alle aktiven synchronisieren",
     syncAllProgress = "Synchronisiere alle aktiven Repositories...",
     noRepositories = "Keine Repositories vorhanden",
-    noRepositoriesHint = "Tippe auf das Plus-Symbol unten rechts, um dein erstes Git-Repository oder GitHub-Release hinzuzufügen.",
+    noRepositoriesHint = "Tippe auf das Plus-Symbol oben rechts, um dein erstes Git-Repository oder GitHub-Release hinzuzufügen.",
     addRepository = "Repository hinzufügen",
     activeRepositories = "Aktive Repositories",
     pausedRepositories = "Pausierte Repositories",
@@ -437,6 +438,7 @@ val GermanStrings = AppStrings(
     filterReposPlaceholder = "Repositories filtern...",
     loadingGithubRepos = "Lade Repositories von GitHub...",
     noMatchingReposFound = "Keine passenden Repositories gefunden",
+    allGithubReposAlreadyAdded = "Alle deine GitHub-Repositories wurden bereits hinzugefügt.",
     repoAppliedToast = "'%s' übernommen!",
 
     // Repo Detail
@@ -554,7 +556,7 @@ val EnglishStrings = AppStrings(
     syncAllActive = "Sync all active",
     syncAllProgress = "Syncing all active repositories...",
     noRepositories = "No repositories configured",
-    noRepositoriesHint = "Tap the plus icon at the bottom right to add your first Git repository or GitHub release.",
+    noRepositoriesHint = "Tap the plus icon at the top right to add your first Git repository or GitHub release.",
     addRepository = "Add Repository",
     activeRepositories = "Active Repositories",
     pausedRepositories = "Paused Repositories",
@@ -697,6 +699,7 @@ val EnglishStrings = AppStrings(
     filterReposPlaceholder = "Filter repositories...",
     loadingGithubRepos = "Loading repositories from GitHub...",
     noMatchingReposFound = "No matching repositories found",
+    allGithubReposAlreadyAdded = "All of your GitHub repositories have already been added.",
     repoAppliedToast = "'%s' selected!",
 
     // Repo Detail

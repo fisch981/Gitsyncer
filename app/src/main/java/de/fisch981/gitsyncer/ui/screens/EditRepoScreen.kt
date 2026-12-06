@@ -55,6 +55,7 @@ fun EditRepoScreen(
     val strings = LocalAppStrings.current
 
     val sshKeys by repoStore.sshKeys.collectAsState()
+    val existingRepositories by repoStore.repositories.collectAsState()
     val globalToken by repoStore.githubToken.collectAsState()
     val globalUser by repoStore.githubUser.collectAsState()
     val defaultBaseDir by repoStore.defaultBaseDir.collectAsState()
@@ -794,12 +795,40 @@ fun EditRepoScreen(
                             }
                         }
                     } else {
-                        val filteredList = githubRepos.filter {
+                        val otherRepos = existingRepositories.filter { it.id != repoId }
+                        val configuredOwnerRepos = otherRepos.mapNotNull { existing ->
+                            GitHubApiClient.parseOwnerAndRepo(existing.remoteUrl)?.let { (o, r) ->
+                                "${o.lowercase()}/${r.lowercase()}"
+                            }
+                        }.toSet()
+                        val configuredUrls = otherRepos.map { existing ->
+                            existing.remoteUrl.trim().trimEnd('/').removeSuffix(".git").lowercase()
+                        }.toSet()
+
+                        val availableGithubRepos = githubRepos.filterNot { ghRepo ->
+                            val fullName = ghRepo.full_name.trim().lowercase()
+                            val cloneNormalized = ghRepo.clone_url.trim().trimEnd('/').removeSuffix(".git").lowercase()
+                            val sshNormalized = ghRepo.ssh_url.trim().trimEnd('/').removeSuffix(".git").lowercase()
+                            fullName in configuredOwnerRepos ||
+                                cloneNormalized in configuredUrls ||
+                                sshNormalized in configuredUrls
+                        }
+
+                        val filteredList = availableGithubRepos.filter {
                             it.name.contains(repoFilter, ignoreCase = true) ||
                             (it.description?.contains(repoFilter, ignoreCase = true) == true)
                         }
 
-                        if (filteredList.isEmpty()) {
+                        if (availableGithubRepos.isEmpty() && githubRepos.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(strings.allGithubReposAlreadyAdded)
+                            }
+                        } else if (filteredList.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
