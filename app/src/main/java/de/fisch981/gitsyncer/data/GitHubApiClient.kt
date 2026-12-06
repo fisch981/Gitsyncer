@@ -335,7 +335,7 @@ class GitHubApiClient {
                         if (progressListener != null && expectedTotal > 0) {
                             val pct = ((downloadedBytes * 100L) / expectedTotal).toInt().coerceIn(0, 100)
                             val now = System.currentTimeMillis()
-                            if (pct != lastReportedPct && (pct - lastReportedPct >= 2 || now - lastReportTime >= 250 || pct == 100)) {
+                            if (pct != lastReportedPct && (now - lastReportTime >= 500L || pct == 100)) {
                                 lastReportedPct = pct
                                 lastReportTime = now
                                 progressListener.invoke("Lade ${asset.name}: $pct%", pct)

@@ -35,6 +35,7 @@ class GitSyncWorker(
     private val gitManager = GitManager(context)
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private var lastProgressNotifyMs: Long = 0L
 
     init {
         ensureNotificationChannels(context)
@@ -78,7 +79,7 @@ class GitSyncWorker(
             } else {
                 repo.name
             }
-            showProgressNotification(progressTitle, strings.notifSyncing)
+            showProgressNotification(progressTitle, strings.notifSyncing, force = (index == 0))
 
             val result = gitManager.sync(repo) { message, _ ->
                 showProgressNotification(progressTitle, message)
@@ -124,12 +125,18 @@ class GitSyncWorker(
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    private fun showProgressNotification(repoName: String, message: String) {
+    private fun showProgressNotification(repoName: String, message: String, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastProgressNotifyMs) < 1000L) {
+            return
+        }
+        lastProgressNotifyMs = now
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("GitSync: $repoName")
             .setContentText(message)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setAutoCancel(false)
             .build()

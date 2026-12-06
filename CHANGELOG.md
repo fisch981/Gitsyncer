@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.5.3] - 2026-12-06
+
+### Geändert / Hinzugefügt
+- Fortschritts-Benachrichtigungen gedrosselt (max. 1/s), damit Androids Benachrichtigungs-Rate-Limit neue APK-Installationsmeldungen bei schnellen Downloads nicht mehr verschluckt / Throttle progress notifications (max 1/s) so Android's notification rate limiter no longer drops APK install notifications on fast downloads
+
 ## [1.5.2] - 2026-12-06
 
 ### Geändert / Hinzugefügt
