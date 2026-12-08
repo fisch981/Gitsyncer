@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.6.1] - 2026-12-08
+
+### Geändert / Hinzugefügt
+- Hinweisbanner 'Alle aktivieren' im Dashboard entfernt / Removed 'Enable all' banner from dashboard
+
 ## [1.6.0] - 2026-12-06
 
 ### Geändert / Hinzugefügt

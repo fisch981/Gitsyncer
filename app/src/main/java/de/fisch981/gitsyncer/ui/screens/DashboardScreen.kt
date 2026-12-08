@@ -264,53 +264,12 @@ fun DashboardScreen(
                     }
                 }
             } else {
-                val pausedCount = repositories.count { !it.isEnabled }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (pausedCount > 0) {
-                        item(key = "enable_all_banner") {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = strings.enableAllRepos.format(pausedCount),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    FilledTonalButton(
-                                        onClick = {
-                                            val count = repoStore.enableAllRepositories()
-                                            Toast.makeText(
-                                                context,
-                                                strings.allReposEnabledToast.format(count),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Icon(Icons.Default.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(strings.active)
-                                    }
-                                }
-                            }
-                        }
-                    }
                     items(sortedRepositories, key = { it.id }) { repo ->
                         RepositoryCard(
                             repo = repo,
