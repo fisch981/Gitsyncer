@@ -724,9 +724,8 @@ class GitManager(private val context: Context) {
             progressListener?.invoke("Checking local status...", 20)
             var status = git.status().call()
 
-            // Safety mechanism: If tracked files are missing in working copy,
-            // restore them from Git instead of deleting them from remote!
-            if (status.missing.isNotEmpty()) {
+            // In PULL_ONLY mode, restore locally missing tracked files from Git
+            if (config.syncDirection == SyncDirection.PULL_ONLY && status.missing.isNotEmpty()) {
                 progressListener?.invoke("Stelle fehlende Dateien aus Arbeitskopie wieder her...", 25)
                 try {
                     val checkoutCmd = git.checkout()
@@ -742,14 +741,23 @@ class GitManager(private val context: Context) {
             var commitsPushed = 0
             var commitsPulled = 0
 
-            // 1. If not PULL_ONLY, stage real local modifications and additions (excluding temp files)
+            // 1. If not PULL_ONLY, stage local modifications, additions, and deletions (excluding temp files)
             if (config.syncDirection != SyncDirection.PULL_ONLY) {
                 val realUntracked = status.untracked.filterNot { it.endsWith(".tmp") || it.startsWith("._") }
-                val hasRealChanges = status.modified.isNotEmpty() || realUntracked.isNotEmpty() || status.added.isNotEmpty()
+                val hasRealChanges = status.modified.isNotEmpty() ||
+                    realUntracked.isNotEmpty() ||
+                    status.added.isNotEmpty() ||
+                    status.missing.isNotEmpty() ||
+                    status.removed.isNotEmpty()
                 if (hasRealChanges) {
                     progressListener?.invoke("Staging local changes...", 35)
                     realUntracked.forEach { git.add().addFilepattern(it).call() }
                     status.modified.forEach { git.add().addFilepattern(it).call() }
+                    if (status.missing.isNotEmpty()) {
+                        val rmCmd = git.rm().setCached(true)
+                        status.missing.forEach { rmCmd.addFilepattern(it) }
+                        rmCmd.call()
+                    }
 
                     val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
                     val msg = config.autoCommitMessage.replace("%timestamp%", dateStr)
@@ -870,16 +878,18 @@ class GitManager(private val context: Context) {
                 }
             }
 
-            // 4. Ensure any remaining missing files in working tree are restored after pull
-            try {
-                val finalStatus = git.status().call()
-                if (finalStatus.missing.isNotEmpty()) {
-                    val checkoutCmd = git.checkout()
-                    finalStatus.missing.forEach { checkoutCmd.addPath(it) }
-                    checkoutCmd.call()
+            // 4. In PULL_ONLY mode, ensure any remaining missing files in working tree are restored after pull
+            if (config.syncDirection == SyncDirection.PULL_ONLY) {
+                try {
+                    val finalStatus = git.status().call()
+                    if (finalStatus.missing.isNotEmpty()) {
+                        val checkoutCmd = git.checkout()
+                        finalStatus.missing.forEach { checkoutCmd.addPath(it) }
+                        checkoutCmd.call()
+                    }
+                } catch (e: Throwable) {
+                    e.printStackTrace()
                 }
-            } catch (e: Throwable) {
-                e.printStackTrace()
             }
 
             progressListener?.invoke("Sync complete!", 100)

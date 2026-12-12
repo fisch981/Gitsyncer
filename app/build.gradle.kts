@@ -15,8 +15,8 @@ android {
         applicationId = "de.fisch981.gitsyncer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "1.6.1"
+        versionCode = 28
+        versionName = "1.6.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

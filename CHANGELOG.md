@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.6.2] - 2026-12-12
+
+### Geändert / Hinzugefügt
+- Lokale Löschungen und Umbenennungen von Dateien/Ordnern werden im Zwei-Wege- und Nur-Push-Sync korrekt committet und auf Remote gelöscht statt wiederhergestellt / Properly stage, commit and push local file/folder deletions and renames in Two-Way and Push-Only sync instead of restoring them
+
 ## [1.6.1] - 2026-12-08
 
 ### Geändert / Hinzugefügt
