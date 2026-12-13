@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.6.3] - 2026-12-13
+
+### Geändert / Hinzugefügt
+- Neuer Release-Build / New release build
+
 ## [1.6.2] - 2026-12-12
 
 ### Geändert / Hinzugefügt
