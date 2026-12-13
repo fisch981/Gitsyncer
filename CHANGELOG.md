@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.7.0] - 2026-12-13
+
+### Deutsch
+- R8-Code-Optimierung & Resource-Shrinking aktiviert, automatisierte Paparazzi-Screenshots samt README-Sektion eingerichtet sowie zweisprachiges Changelog-Format (DE
+
+### English
+- EN) standardisiert / Enabled R8 code optimization & resource shrinking, added automated Paparazzi screenshots with README section, and standardized bilingual (DE/EN) changelog format
+
 ## [1.6.3] - 2026-12-13
 
 ### Geändert / Hinzugefügt

@@ -42,14 +42,24 @@ $content = $content -replace 'versionCode\s*=\s*\d+', "versionCode = $newCode"
 $content = $content -replace 'versionName\s*=\s*"[^"]+"', "versionName = `"$newName`""
 [System.IO.File]::WriteAllText($gradleFile, $content, $utf8NoBom)
 
-# 2. CHANGELOG.md aktualisieren
+# 2. CHANGELOG.md aktualisieren (zweisprachig DE/EN)
 $changelogFile = Join-Path $PSScriptRoot "CHANGELOG.md"
 $today = (Get-Date).ToString("yyyy-MM-dd")
+if ($ChangeSummary -match '^(.*?)\s*/\s*(.+)$') {
+    $summaryDe = $matches[1].Trim()
+    $summaryEn = $matches[2].Trim()
+} else {
+    $summaryDe = $ChangeSummary
+    $summaryEn = $ChangeSummary
+}
 $newEntry = @"
 ## [$newName] - $today
 
-### Geändert / Hinzugefügt
-- $ChangeSummary
+### Deutsch
+- $summaryDe
+
+### English
+- $summaryEn
 
 "@
 

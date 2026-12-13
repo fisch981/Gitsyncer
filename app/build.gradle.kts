@@ -5,6 +5,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("app.cash.paparazzi")
 }
 
 android {
@@ -15,8 +16,8 @@ android {
         applicationId = "de.fisch981.gitsyncer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.6.3"
+        versionCode = 30
+        versionName = "1.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -70,7 +71,8 @@ android {
             }
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("shared")
             }
@@ -118,6 +120,18 @@ android {
 }
 
 dependencies {
+    constraints {
+        add("testImplementation", "com.google.guava:guava") {
+            attributes {
+                attribute(
+                    TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                    objects.named(TargetJvmEnvironment::class.java, TargetJvmEnvironment.STANDARD_JVM)
+                )
+            }
+            because("LayoutLib and sdk-common depend on Guava's -jre variant.")
+        }
+    }
+
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
     implementation("androidx.core:core-ktx:1.13.1")
@@ -156,6 +170,7 @@ dependencies {
     // JSON persistence
     implementation("com.google.code.gson:gson:2.11.0")
 
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
