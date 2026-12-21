@@ -1,0 +1,1 @@
+Two-way Git sync for folders/Obsidian & GitHub Release APK installer

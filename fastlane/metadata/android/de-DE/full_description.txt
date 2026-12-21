@@ -1,0 +1,9 @@
+GitSyncer ist eine moderne, native Android-App zur nahtlosen Zwei-Wege-Synchronisation beliebiger lokaler Verzeichnisse (z. B. Obsidian Vaults, Markdown-Notizen oder Quellcode-Repositories) mit GitHub, GitLab und Gitea. Zusätzlich bietet GitSyncer einen Release-APK-Modus zum Beziehen, Überwachen und Installieren von Android-Apps aus GitHub Releases.
+
+Funktionen:
+- Zwei-Wege-, Nur-Push- und Nur-Pull-Sync mit Eclipse JGit
+- Release-APK-Modus mit Direktinstallation und Release-Browser
+- Ruhige Hintergrund-Synchronisation per WorkManager & Quick-Settings-Kachel
+- Diff-Viewer & Merge-Konfliktlösung
+- Zentrales GitHub PAT & integrierter SSH-Key-Generator (Ed25519 / RSA)
+- Zweisprachig (Deutsch & Englisch) & Material 3
