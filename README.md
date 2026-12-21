@@ -24,7 +24,8 @@
 
 Die signierte Release-APK steht direkt über GitHub Releases bereit:
 
-👉 **[Neueste Version herunterladen (GitHub Releases)](https://github.com/fisch981/Gitsyncer/releases/latest)**
+👉 **[Neueste Version herunterladen (GitHub Releases)](https://github.com/fisch981/Gitsyncer/releases/latest)**  
+🔄 **Automatische Updates über [Obtainium](https://github.com/ImranR98/Obtainium):** `https://github.com/fisch981/Gitsyncer` als App-Quelle hinzufügen.
 
 ### 🛠️ Entwicklung & Build
 
@@ -57,7 +58,8 @@ Die signierte APK wird unter `app/build/outputs/apk/release/Gitsyncer-release.ap
 
 The signed release APK is available directly from GitHub Releases:
 
-👉 **[Download Latest Release (GitHub Releases)](https://github.com/fisch981/Gitsyncer/releases/latest)**
+👉 **[Download Latest Release (GitHub Releases)](https://github.com/fisch981/Gitsyncer/releases/latest)**  
+🔄 **Automatic updates via [Obtainium](https://github.com/ImranR98/Obtainium):** Add `https://github.com/fisch981/Gitsyncer` as an app source.
 
 ### 🛠️ Development & Build
 
