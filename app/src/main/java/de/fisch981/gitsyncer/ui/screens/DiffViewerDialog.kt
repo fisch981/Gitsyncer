@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import de.fisch981.gitsyncer.ui.components.DiffSkeletonLines
 import de.fisch981.gitsyncer.ui.theme.GitGreen
 import de.fisch981.gitsyncer.ui.theme.GitRed
 import de.fisch981.gitsyncer.ui.theme.LocalAppStrings
@@ -24,7 +25,8 @@ fun DiffViewerDialog(
     diffText: String,
     isConflict: Boolean,
     onDismiss: () -> Unit,
-    onResolveConflict: ((useLocal: Boolean) -> Unit)? = null
+    onResolveConflict: ((useLocal: Boolean) -> Unit)? = null,
+    isLoading: Boolean = false
 ) {
     val strings = LocalAppStrings.current
 
@@ -97,34 +99,39 @@ fun DiffViewerDialog(
                 ) {
                     Column(
                         modifier = Modifier
+                            .fillMaxWidth()
                             .verticalScroll(vScroll)
                             .horizontalScroll(hScroll)
                     ) {
-                        val lines = diffText.lines()
-                        for (line in lines) {
-                            val bgColor = when {
-                                line.startsWith("+") && !line.startsWith("+++") -> GitGreen.copy(alpha = 0.2f)
-                                line.startsWith("-") && !line.startsWith("---") -> GitRed.copy(alpha = 0.2f)
-                                line.startsWith("@@") -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                else -> Color.Transparent
-                            }
-                            val textColor = when {
-                                line.startsWith("+") && !line.startsWith("+++") -> GitGreen
-                                line.startsWith("-") && !line.startsWith("---") -> GitRed
-                                line.startsWith("@@") -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurface
-                            }
+                        if (isLoading) {
+                            DiffSkeletonLines(modifier = Modifier.width(320.dp))
+                        } else {
+                            val lines = diffText.lines()
+                            for (line in lines) {
+                                val bgColor = when {
+                                    line.startsWith("+") && !line.startsWith("+++") -> GitGreen.copy(alpha = 0.2f)
+                                    line.startsWith("-") && !line.startsWith("---") -> GitRed.copy(alpha = 0.2f)
+                                    line.startsWith("@@") -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                    else -> Color.Transparent
+                                }
+                                val textColor = when {
+                                    line.startsWith("+") && !line.startsWith("+++") -> GitGreen
+                                    line.startsWith("-") && !line.startsWith("---") -> GitRed
+                                    line.startsWith("@@") -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
 
-                            Text(
-                                text = line,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                color = textColor,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(bgColor)
-                                    .padding(vertical = 1.dp, horizontal = 4.dp)
-                            )
+                                Text(
+                                    text = line,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    color = textColor,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(bgColor)
+                                        .padding(vertical = 1.dp, horizontal = 4.dp)
+                                )
+                            }
                         }
                     }
                 }

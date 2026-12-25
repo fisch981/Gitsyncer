@@ -21,7 +21,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -29,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.fisch981.gitsyncer.data.GitHubApiClient
 import de.fisch981.gitsyncer.data.RepositoryStore
+import de.fisch981.gitsyncer.ui.components.GlidePillSegmentedControl
+import de.fisch981.gitsyncer.ui.components.ProgressButtonContent
+import de.fisch981.gitsyncer.ui.components.SquashSwitch
 import de.fisch981.gitsyncer.ui.theme.GitGreen
 import de.fisch981.gitsyncer.ui.theme.GitRed
 import de.fisch981.gitsyncer.ui.theme.LocalAppStrings
@@ -40,6 +45,7 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val repoStore = remember { RepositoryStore.getInstance(context) }
@@ -129,29 +135,14 @@ fun SettingsScreen(
                         "de" to strings.languageGerman,
                         "en" to strings.languageEnglish
                     )
+                    val selectedLanguageIndex = languageOptions.indexOfFirst { it.first == currentLang }.coerceAtLeast(0)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        languageOptions.forEach { (key, label) ->
-                            val isSelected = currentLang == key
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { repoStore.setAppLanguage(key) },
-                                label = { Text(label, fontSize = 12.sp) },
-                                leadingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            Icons.Default.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else null
-                            )
-                        }
-                    }
+                    GlidePillSegmentedControl(
+                        options = languageOptions.map { it.second },
+                        selectedIndex = selectedLanguageIndex,
+                        onSelect = { index -> repoStore.setAppLanguage(languageOptions[index].first) },
+                        compact = true
+                    )
                 }
             }
 
@@ -180,7 +171,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        SquashSwitch(
                             checked = notifyOnlyOnChanges,
                             onCheckedChange = { repoStore.setNotifyOnlyOnChanges(it) }
                         )
@@ -257,6 +248,7 @@ fun SettingsScreen(
                                         isGithubSuccess = true
                                         githubStatusMessage = "${strings.tokenValid} @${user.login} (${user.name ?: ""})"
                                         repoStore.setGithubCredentials(tokenInput.trim(), user.login)
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }.onFailure { err ->
                                         isGithubSuccess = false
                                         githubStatusMessage = err.localizedMessage ?: strings.error
@@ -266,15 +258,10 @@ fun SettingsScreen(
                             enabled = !isTestingToken,
                             modifier = Modifier.weight(1f)
                         ) {
-                            if (isTestingToken) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text(strings.testAndSave)
+                            ProgressButtonContent(
+                                isLoading = isTestingToken,
+                                idleText = strings.testAndSave
+                            )
                         }
 
                         if (savedToken.isNotBlank()) {

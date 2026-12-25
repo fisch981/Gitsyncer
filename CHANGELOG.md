@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.8.0] - 2026-12-25
+
+### Deutsch
+- UI-Mikro-Interaktionen ergänzt (Tab Pill Glide, Toggle Squash mit Haptik, Button-to-Progress und Skeleton Handoff) sowie Paparazzi-Screenshots aktualisiert
+
+### English
+- Added UI micro-interactions (Tab pill glide, toggle squash with haptics, button-to-progress, and skeleton handoff) and updated Paparazzi screenshots
+
 ## [1.7.0] - 2026-12-13
 
 ### Deutsch

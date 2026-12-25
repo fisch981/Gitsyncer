@@ -30,6 +30,10 @@ import de.fisch981.gitsyncer.data.GitHubRelease
 import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.*
+import de.fisch981.gitsyncer.ui.components.GlidePillSegmentedControl
+import de.fisch981.gitsyncer.ui.components.ProgressButtonContent
+import de.fisch981.gitsyncer.ui.components.SkeletonCardList
+import de.fisch981.gitsyncer.ui.components.SquashSwitch
 import de.fisch981.gitsyncer.ui.theme.AppStrings
 import de.fisch981.gitsyncer.ui.theme.GitGreen
 import de.fisch981.gitsyncer.ui.theme.GitOrange
@@ -107,6 +111,9 @@ fun RepoDetailScreen(
     var showCleanupConfirm by remember { mutableStateOf(false) }
 
     var isLoading by remember { mutableStateOf(false) }
+    var isSyncActionRunning by remember { mutableStateOf(false) }
+    var isCommitPushing by remember { mutableStateOf(false) }
+    var downloadingReleaseId by remember { mutableStateOf<Long?>(null) }
     var activeSyncJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var commitMessage by remember { mutableStateOf("") }
 
@@ -272,36 +279,28 @@ fun RepoDetailScreen(
                 .padding(padding)
         ) {
             if (repo.releaseApksOnly) {
-                TabRow(selectedTabIndex = selectedTabIndex.coerceIn(0, 1)) {
-                    Tab(
-                        selected = selectedTabIndex == 0,
-                        onClick = { selectedTabIndex = 0 },
-                        text = { Text(String.format(strings.tabReleaseApks, localApks.size)) }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 1,
-                        onClick = { selectedTabIndex = 1 },
-                        text = { Text(strings.tabOverview) }
-                    )
-                }
+                GlidePillSegmentedControl(
+                    options = listOf(
+                        String.format(strings.tabReleaseApks, localApks.size),
+                        strings.tabOverview
+                    ),
+                    selectedIndex = selectedTabIndex.coerceIn(0, 1),
+                    onSelect = { selectedTabIndex = it },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    compact = true
+                )
             } else {
-                TabRow(selectedTabIndex = selectedTabIndex) {
-                    Tab(
-                        selected = selectedTabIndex == 0,
-                        onClick = { selectedTabIndex = 0 },
-                        text = { Text(String.format(strings.tabChanges, changes.size)) }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 1,
-                        onClick = { selectedTabIndex = 1 },
-                        text = { Text(String.format(strings.tabHistory, commits.size)) }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 2,
-                        onClick = { selectedTabIndex = 2 },
-                        text = { Text(strings.tabOverview) }
-                    )
-                }
+                GlidePillSegmentedControl(
+                    options = listOf(
+                        String.format(strings.tabChanges, changes.size),
+                        String.format(strings.tabHistory, commits.size),
+                        strings.tabOverview
+                    ),
+                    selectedIndex = selectedTabIndex.coerceIn(0, 2),
+                    onSelect = { selectedTabIndex = it },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    compact = true
+                )
             }
 
             if (isLoading || isFetchingReleases) {
@@ -404,10 +403,12 @@ fun RepoDetailScreen(
                                                 activeSyncJob = coroutineScope.launch {
                                                     GitManager.resetCancelFlag(repo.id)
                                                     isLoading = true
+                                                    isSyncActionRunning = true
                                                     repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
                                                     val res = withContext(Dispatchers.IO) {
                                                         gitManager.sync(repo)
                                                     }
+                                                    isSyncActionRunning = false
                                                     isLoading = false
                                                     activeSyncJob = null
                                                     if (res.success) {
@@ -424,9 +425,12 @@ fun RepoDetailScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             enabled = !isLoading
                                         ) {
-                                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(strings.checkAndDownloadLatestRelease)
+                                            ProgressButtonContent(
+                                                isLoading = isSyncActionRunning,
+                                                idleIcon = Icons.Default.CloudDownload,
+                                                idleText = strings.checkAndDownloadLatestRelease,
+                                                loadingText = strings.syncing
+                                            )
                                         }
                                     }
                                 }
@@ -465,6 +469,10 @@ fun RepoDetailScreen(
                                             modifier = Modifier.padding(12.dp)
                                         )
                                     }
+                                }
+                            } else if (isFetchingReleases && releases.isEmpty()) {
+                                item {
+                                    SkeletonCardList(count = 3)
                                 }
                             } else if (!isFetchingReleases && releases.isEmpty()) {
                                 item {
@@ -569,10 +577,12 @@ fun RepoDetailScreen(
                                                             activeSyncJob = coroutineScope.launch {
                                                                 GitManager.resetCancelFlag(repo.id)
                                                                 isLoading = true
+                                                                downloadingReleaseId = release.id
                                                                 repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
                                                                 val res = withContext(Dispatchers.IO) {
                                                                     gitManager.downloadSpecificReleaseApks(repo, release)
                                                                 }
+                                                                downloadingReleaseId = null
                                                                 isLoading = false
                                                                 activeSyncJob = null
                                                                 if (res.success) {
@@ -591,9 +601,12 @@ fun RepoDetailScreen(
                                                         enabled = !isLoading,
                                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                                     ) {
-                                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(strings.downloadAction)
+                                                        ProgressButtonContent(
+                                                            isLoading = downloadingReleaseId == release.id,
+                                                            idleIcon = Icons.Default.Download,
+                                                            idleText = strings.downloadAction,
+                                                            loadingText = strings.downloadAction
+                                                        )
                                                     }
                                                 }
                                             }
@@ -625,7 +638,7 @@ fun RepoDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(strings.repoActive, fontWeight = FontWeight.Medium)
-                                        Switch(
+                                        SquashSwitch(
                                             checked = repo.isEnabled,
                                             onCheckedChange = { repoStore.toggleRepositoryEnabled(repo.id) }
                                         )
@@ -636,7 +649,7 @@ fun RepoDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(strings.releaseApksOnlyLabel, fontWeight = FontWeight.Medium)
-                                        Switch(
+                                        SquashSwitch(
                                             checked = repo.releaseApksOnly,
                                             onCheckedChange = { repoStore.toggleReleaseApksOnly(repo.id) }
                                         )
@@ -740,10 +753,12 @@ fun RepoDetailScreen(
                                                 coroutineScope.launch {
                                                     GitManager.resetCancelFlag(repo.id)
                                                     isLoading = true
+                                                    isCommitPushing = true
                                                     val res = withContext(Dispatchers.IO) {
                                                         val tempRepo = repo.copy(autoCommitMessage = commitMessage)
                                                         gitManager.sync(tempRepo)
                                                     }
+                                                    isCommitPushing = false
                                                     isLoading = false
                                                     val current = repoStore.getRepository(repo.id)
                                                     if (current?.lastSyncStatus == "CANCELLED" || GitManager.isSyncCancelled(repo.id)) {
@@ -762,9 +777,12 @@ fun RepoDetailScreen(
                                             modifier = Modifier.weight(1f),
                                             enabled = !isLoading && changes.isNotEmpty()
                                         ) {
-                                            Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(strings.commitAndPush)
+                                            ProgressButtonContent(
+                                                isLoading = isCommitPushing,
+                                                idleIcon = Icons.Default.Upload,
+                                                idleText = strings.commitAndPush,
+                                                loadingText = strings.syncing
+                                            )
                                         }
 
                                         OutlinedButton(
@@ -779,7 +797,15 @@ fun RepoDetailScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            if (changes.isEmpty()) {
+                            if (isLoading && changes.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                ) {
+                                    SkeletonCardList(count = 3)
+                                }
+                            } else if (changes.isEmpty()) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -873,7 +899,15 @@ fun RepoDetailScreen(
 
                     1 -> {
                         // Commit History Tab
-                        if (commits.isEmpty()) {
+                        if (isLoading && commits.isEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp)
+                            ) {
+                                SkeletonCardList(count = 4)
+                            }
+                        } else if (commits.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -952,7 +986,7 @@ fun RepoDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(strings.repoActive, fontWeight = FontWeight.Medium)
-                                        Switch(
+                                        SquashSwitch(
                                             checked = repo.isEnabled,
                                             onCheckedChange = {
                                                 repoStore.toggleRepositoryEnabled(repo.id)
@@ -965,7 +999,7 @@ fun RepoDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(strings.releaseApksOnlyLabel, fontWeight = FontWeight.Medium)
-                                        Switch(
+                                        SquashSwitch(
                                             checked = repo.releaseApksOnly,
                                             onCheckedChange = {
                                                 repoStore.toggleReleaseApksOnly(repo.id)
@@ -1111,7 +1145,8 @@ fun RepoDetailScreen(
                         refreshData()
                     }
                 }
-            }
+            },
+            isLoading = isDiffLoading
         )
     }
 }

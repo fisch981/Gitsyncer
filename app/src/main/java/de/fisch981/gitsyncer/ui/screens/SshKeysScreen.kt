@@ -14,7 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.model.SshKeyEntry
 import de.fisch981.gitsyncer.ssh.SshKeyManager
+import de.fisch981.gitsyncer.ui.components.GlidePillSegmentedControl
 import de.fisch981.gitsyncer.ui.theme.LocalAppStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -30,6 +33,7 @@ fun SshKeysScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val repoStore = remember { RepositoryStore.getInstance(context) }
     val sshKeys by repoStore.sshKeys.collectAsState()
     val strings = LocalAppStrings.current
@@ -110,6 +114,7 @@ fun SshKeysScreen(
                     SshKeyCard(
                         key = key,
                         onCopyPublic = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("SSH Public Key", key.publicKey)
                             clipboard.setPrimaryClip(clip)
@@ -269,18 +274,13 @@ fun GenerateKeyDialog(
                 )
 
                 Text(strings.keyTypeLabel, style = MaterialTheme.typography.labelMedium)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = selectedType == "RSA",
-                        onClick = { selectedType = "RSA" },
-                        label = { Text("RSA (2048-bit)") }
-                    )
-                    FilterChip(
-                        selected = selectedType == "Ed25519",
-                        onClick = { selectedType = "Ed25519" },
-                        label = { Text("Ed25519") }
-                    )
-                }
+                val keyTypes = listOf("RSA" to "RSA (2048-bit)", "Ed25519" to "Ed25519")
+                GlidePillSegmentedControl(
+                    options = keyTypes.map { it.second },
+                    selectedIndex = if (selectedType == "Ed25519") 1 else 0,
+                    onSelect = { index -> selectedType = keyTypes[index].first },
+                    compact = true
+                )
             }
         },
         confirmButton = {

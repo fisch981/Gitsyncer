@@ -34,6 +34,10 @@ import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.*
 import de.fisch981.gitsyncer.sync.SyncScheduler
+import de.fisch981.gitsyncer.ui.components.GlidePillSegmentedControl
+import de.fisch981.gitsyncer.ui.components.ProgressButtonContent
+import de.fisch981.gitsyncer.ui.components.SkeletonCardList
+import de.fisch981.gitsyncer.ui.components.SquashSwitch
 import de.fisch981.gitsyncer.ui.theme.GitGreen
 import de.fisch981.gitsyncer.ui.theme.LocalAppStrings
 import kotlinx.coroutines.Dispatchers
@@ -323,23 +327,17 @@ fun EditRepoScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(strings.authCardTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = authType == AuthType.HTTPS_TOKEN,
-                            onClick = { authType = AuthType.HTTPS_TOKEN },
-                            label = { Text(strings.authHttpsToken) }
-                        )
-                        FilterChip(
-                            selected = authType == AuthType.SSH_KEY,
-                            onClick = { authType = AuthType.SSH_KEY },
-                            label = { Text(strings.authSshKey) }
-                        )
-                        FilterChip(
-                            selected = authType == AuthType.HTTPS_CREDENTIALS,
-                            onClick = { authType = AuthType.HTTPS_CREDENTIALS },
-                            label = { Text(strings.authCredentials) }
-                        )
-                    }
+                    val authOptions = listOf(
+                        AuthType.HTTPS_TOKEN to strings.authHttpsToken,
+                        AuthType.SSH_KEY to strings.authSshKey,
+                        AuthType.HTTPS_CREDENTIALS to strings.authCredentials
+                    )
+                    GlidePillSegmentedControl(
+                        options = authOptions.map { it.second },
+                        selectedIndex = authOptions.indexOfFirst { it.first == authType }.coerceAtLeast(0),
+                        onSelect = { index -> authType = authOptions[index].first },
+                        compact = true
+                    )
 
                     when (authType) {
                         AuthType.HTTPS_TOKEN -> {
@@ -495,7 +493,7 @@ fun EditRepoScreen(
                             Text(strings.repoActive, fontWeight = FontWeight.SemiBold)
                             Text(strings.repoActiveDesc, style = MaterialTheme.typography.bodySmall)
                         }
-                        Switch(
+                        SquashSwitch(
                             checked = isEnabled,
                             onCheckedChange = { isEnabled = it }
                         )
@@ -514,7 +512,7 @@ fun EditRepoScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        SquashSwitch(
                             checked = releaseApksOnly,
                             onCheckedChange = { releaseApksOnly = it }
                         )
@@ -529,7 +527,7 @@ fun EditRepoScreen(
                             Text(strings.autoSyncLabel, fontWeight = FontWeight.SemiBold)
                             Text(strings.autoSyncDesc, style = MaterialTheme.typography.bodySmall)
                         }
-                        Switch(
+                        SquashSwitch(
                             checked = autoSyncEnabled,
                             onCheckedChange = { autoSyncEnabled = it }
                         )
@@ -549,7 +547,7 @@ fun EditRepoScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            SquashSwitch(
                                 checked = shallowClone,
                                 onCheckedChange = { shallowClone = it }
                             )
@@ -558,37 +556,28 @@ fun EditRepoScreen(
 
                     if (autoSyncEnabled) {
                         Text(strings.syncIntervalLabel, style = MaterialTheme.typography.labelMedium)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val intervals = listOf(15 to "15m", 30 to "30m", 60 to "1h", 360 to "6h", 1440 to "24h")
-                            intervals.forEach { (mins, label) ->
-                                FilterChip(
-                                    selected = syncIntervalMinutes == mins,
-                                    onClick = { syncIntervalMinutes = mins },
-                                    label = { Text(label) }
-                                )
-                            }
-                        }
+                        val intervals = listOf(15 to "15m", 30 to "30m", 60 to "1h", 360 to "6h", 1440 to "24h")
+                        GlidePillSegmentedControl(
+                            options = intervals.map { it.second },
+                            selectedIndex = intervals.indexOfFirst { it.first == syncIntervalMinutes }.coerceAtLeast(0),
+                            onSelect = { index -> syncIntervalMinutes = intervals[index].first },
+                            compact = true
+                        )
                     }
 
                     if (!releaseApksOnly) {
                         Text(strings.syncDirectionLabel, style = MaterialTheme.typography.labelMedium)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = syncDirection == SyncDirection.TWO_WAY,
-                                onClick = { syncDirection = SyncDirection.TWO_WAY },
-                                label = { Text(strings.syncTwoWay) }
-                            )
-                            FilterChip(
-                                selected = syncDirection == SyncDirection.PUSH_ONLY,
-                                onClick = { syncDirection = SyncDirection.PUSH_ONLY },
-                                label = { Text(strings.syncPushOnly) }
-                            )
-                            FilterChip(
-                                selected = syncDirection == SyncDirection.PULL_ONLY,
-                                onClick = { syncDirection = SyncDirection.PULL_ONLY },
-                                label = { Text(strings.syncPullOnly) }
-                            )
-                        }
+                        val directions = listOf(
+                            SyncDirection.TWO_WAY to strings.syncTwoWay,
+                            SyncDirection.PUSH_ONLY to strings.syncPushOnly,
+                            SyncDirection.PULL_ONLY to strings.syncPullOnly
+                        )
+                        GlidePillSegmentedControl(
+                            options = directions.map { it.second },
+                            selectedIndex = directions.indexOfFirst { it.first == syncDirection }.coerceAtLeast(0),
+                            onSelect = { index -> syncDirection = directions[index].first },
+                            compact = true
+                        )
 
                         OutlinedTextField(
                             value = autoCommitMessage,
@@ -713,9 +702,12 @@ fun EditRepoScreen(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isCloning
             ) {
-                Icon(Icons.Default.Save, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.saveAndSync)
+                ProgressButtonContent(
+                    isLoading = isCloning,
+                    idleIcon = Icons.Default.Save,
+                    idleText = strings.saveAndSync,
+                    loadingText = statusText.ifBlank { strings.syncing }
+                )
             }
 
             OutlinedButton(
@@ -782,17 +774,12 @@ fun EditRepoScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     if (isFetchingRepos) {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center
+                                .weight(1f)
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator()
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(strings.loadingGithubRepos)
-                            }
+                            SkeletonCardList(count = 4)
                         }
                     } else {
                         val otherRepos = existingRepositories.filter { it.id != repoId }

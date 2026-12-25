@@ -17,6 +17,8 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import de.fisch981.gitsyncer.model.GitRepositoryConfig
 import de.fisch981.gitsyncer.model.SshKeyEntry
+import de.fisch981.gitsyncer.ui.components.GlidePillSegmentedControl
+import de.fisch981.gitsyncer.ui.components.SquashSwitch
 import de.fisch981.gitsyncer.ui.screens.RepositoryCard
 import de.fisch981.gitsyncer.ui.theme.GermanStrings
 import de.fisch981.gitsyncer.ui.theme.GitGreen
@@ -176,16 +178,12 @@ class AppScreenshotsTest {
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(strings.languageSectionTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilterChip(
-                                            selected = true,
-                                            onClick = {},
-                                            label = { Text(strings.languageSystem, fontSize = 12.sp) },
-                                            leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                        )
-                                        FilterChip(selected = false, onClick = {}, label = { Text(strings.languageGerman, fontSize = 12.sp) })
-                                        FilterChip(selected = false, onClick = {}, label = { Text(strings.languageEnglish, fontSize = 12.sp) })
-                                    }
+                                    GlidePillSegmentedControl(
+                                        options = listOf(strings.languageSystem, strings.languageGerman, strings.languageEnglish),
+                                        selectedIndex = 0,
+                                        onSelect = {},
+                                        compact = true
+                                    )
                                 }
                             }
 
@@ -213,7 +211,7 @@ class AppScreenshotsTest {
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        Switch(checked = true, onCheckedChange = {})
+                                        SquashSwitch(checked = true, onCheckedChange = {})
                                     }
                                 }
                             }
@@ -292,10 +290,12 @@ class AppScreenshotsTest {
                                 .fillMaxSize()
                                 .padding(padding)
                         ) {
-                            TabRow(selectedTabIndex = 0) {
-                                Tab(selected = true, onClick = {}, text = { Text(String.format(strings.tabReleaseApks, 1)) })
-                                Tab(selected = false, onClick = {}, text = { Text(strings.tabOverview) })
-                            }
+                            GlidePillSegmentedControl(
+                                options = listOf(String.format(strings.tabReleaseApks, 1), strings.tabOverview),
+                                selectedIndex = 0,
+                                onSelect = {},
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()

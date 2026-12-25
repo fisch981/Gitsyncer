@@ -18,7 +18,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,6 +28,7 @@ import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.GitRepositoryConfig
 import de.fisch981.gitsyncer.sync.GitSyncWorker
+import de.fisch981.gitsyncer.ui.components.ProgressButtonContent
 import de.fisch981.gitsyncer.ui.theme.GitGreen
 import de.fisch981.gitsyncer.ui.theme.GitRed
 import de.fisch981.gitsyncer.ui.theme.LocalAppStrings
@@ -342,6 +345,7 @@ fun RepositoryCard(
     onCancel: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val haptics = LocalHapticFeedback.current
 
     Card(
         modifier = Modifier
@@ -501,29 +505,37 @@ fun RepositoryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (repo.lastSyncStatus == "RUNNING") {
+                    val isRunning = repo.lastSyncStatus == "RUNNING"
+                    if (isRunning) {
                         OutlinedButton(
-                            onClick = onCancel,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCancel()
+                            },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.error)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.cancel)
+                            ProgressButtonContent(
+                                isLoading = true,
+                                idleText = strings.cancel,
+                                loadingText = strings.cancel,
+                                progressColor = MaterialTheme.colorScheme.error
+                            )
                         }
                     } else {
                         Button(
-                            onClick = onSync,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSync()
+                            },
                             enabled = repo.isEnabled,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Icon(
-                                if (repo.releaseApksOnly) Icons.Default.Download else Icons.Default.Sync,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                            ProgressButtonContent(
+                                isLoading = false,
+                                idleIcon = if (repo.releaseApksOnly) Icons.Default.Download else Icons.Default.Sync,
+                                idleText = if (repo.releaseApksOnly) strings.releaseDownload else strings.syncNow
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (repo.releaseApksOnly) strings.releaseDownload else strings.syncNow)
                         }
                     }
 
@@ -542,7 +554,10 @@ fun RepositoryCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onToggleEnabled) {
+                    IconButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleEnabled()
+                    }) {
                         Icon(
                             if (repo.isEnabled) Icons.Default.PauseCircleOutline else Icons.Default.PlayCircleOutline,
                             contentDescription = if (repo.isEnabled) strings.pauseSync else strings.resumeSync,

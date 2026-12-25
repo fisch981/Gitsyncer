@@ -1,4 +1,4 @@
-﻿param (
+param (
     [string]$ChangeSummary = "Automatisches Update",
     [string]$BumpType = "patch" # patch, minor, major
 )
