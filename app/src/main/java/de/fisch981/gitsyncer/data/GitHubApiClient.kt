@@ -258,7 +258,7 @@ class GitHubApiClient {
     ): Result<File> {
         val parentDir = destFile.parentFile ?: destFile.absoluteFile.parentFile
         val tmpFile = File(parentDir, "._${destFile.name}.tmp")
-        val maxAttempts = 5
+        val maxAttempts = 8
         var lastError: Exception? = null
         var downloadedBytes = 0L
 
@@ -458,7 +458,7 @@ class GitHubApiClient {
                 }
 
                 if (!shouldRetryImmediately && attempt < maxAttempts && !isCancelled()) {
-                    try { Thread.sleep(1000L * attempt) } catch (_: InterruptedException) {
+                    try { Thread.sleep(minOf(1000L * attempt, 4000L)) } catch (_: InterruptedException) {
                         if (isCancelled()) {
                             tmpFile.delete()
                             return Result.failure(Exception("Download durch Benutzer abgebrochen"))

@@ -30,6 +30,7 @@ import de.fisch981.gitsyncer.data.GitHubRelease
 import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.*
+import de.fisch981.gitsyncer.sync.SyncForegroundService
 import de.fisch981.gitsyncer.ui.components.FillProgressButton
 import de.fisch981.gitsyncer.ui.components.GlidePillSegmentedControl
 import de.fisch981.gitsyncer.ui.components.SkeletonCardList
@@ -85,9 +86,10 @@ fun RepoDetailScreen(
     onEditRepo: () -> Unit
 ) {
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val coroutineScope = rememberCoroutineScope()
-    val repoStore = remember { RepositoryStore.getInstance(context) }
-    val gitManager = remember { GitManager(context) }
+    val repoStore = remember { RepositoryStore.getInstance(appContext) }
+    val gitManager = remember { GitManager(appContext) }
     val githubApi = remember { GitHubApiClient() }
     val strings = LocalAppStrings.current
 
@@ -171,14 +173,13 @@ fun RepoDetailScreen(
     fun cancelCurrentSync() {
         activeSyncJob?.cancel()
         activeSyncJob = null
-        GitManager.cancelSync(repo.id, repo.localPath)
-        repoStore.clearSyncProgress(repo.id)
+        SyncForegroundService.cancelRepoTask(appContext, repo.id, repo.localPath)
         isLoading = false
         isSyncActionRunning = false
         isCommitPushing = false
         downloadingReleaseId = null
         repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.syncAbortedByUser)
-        Toast.makeText(context, strings.statusCancelled, Toast.LENGTH_SHORT).show()
+        Toast.makeText(appContext, strings.statusCancelled, Toast.LENGTH_SHORT).show()
         refreshData()
     }
 
@@ -243,7 +244,7 @@ fun RepoDetailScreen(
                     } else {
                         IconButton(
                             onClick = {
-                                activeSyncJob = coroutineScope.launch {
+                                activeSyncJob = SyncForegroundService.launchRepoTask(appContext, repo.id) {
                                     GitManager.resetCancelFlag(repo.id)
                                     isLoading = true
                                     repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
@@ -255,16 +256,16 @@ fun RepoDetailScreen(
                                     val current = repoStore.getRepository(repo.id)
                                     if (current?.lastSyncStatus == "CANCELLED" || GitManager.isSyncCancelled(repo.id)) {
                                         refreshData()
-                                        return@launch
+                                        return@launchRepoTask
                                     }
                                     if (result.success) {
                                         repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
                                         val okMsg = if (repo.releaseApksOnly) result.message else strings.statusSuccess
-                                        Toast.makeText(context, okMsg, Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(appContext, okMsg, Toast.LENGTH_SHORT).show()
                                     } else {
                                         val status = if (result.conflicts.isNotEmpty()) "CONFLICT" else if (result.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
                                         repoStore.updateRepoSyncStatus(repo.id, status, result.message)
-                                        Toast.makeText(context, "${strings.warning}: ${result.message}", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(appContext, "${strings.warning}: ${result.message}", Toast.LENGTH_LONG).show()
                                     }
                                     refreshData()
                                 }
@@ -420,7 +421,7 @@ fun RepoDetailScreen(
                                                 if (isLatestRunning) {
                                                     cancelCurrentSync()
                                                 } else {
-                                                    activeSyncJob = coroutineScope.launch {
+                                                    activeSyncJob = SyncForegroundService.launchRepoTask(appContext, repo.id) {
                                                         GitManager.resetCancelFlag(repo.id)
                                                         isLoading = true
                                                         isSyncActionRunning = true
@@ -433,11 +434,11 @@ fun RepoDetailScreen(
                                                         activeSyncJob = null
                                                         if (res.success) {
                                                             repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                                            Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(appContext, res.message, Toast.LENGTH_SHORT).show()
                                                         } else {
                                                             val st = if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
                                                             repoStore.updateRepoSyncStatus(repo.id, st, res.message)
-                                                            Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
+                                                            Toast.makeText(appContext, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
                                                         }
                                                         refreshData()
                                                     }
@@ -597,7 +598,7 @@ fun RepoDetailScreen(
                                                             if (isThisReleaseRunning) {
                                                                 cancelCurrentSync()
                                                             } else {
-                                                                activeSyncJob = coroutineScope.launch {
+                                                                activeSyncJob = SyncForegroundService.launchRepoTask(appContext, repo.id) {
                                                                     GitManager.resetCancelFlag(repo.id)
                                                                     isLoading = true
                                                                     downloadingReleaseId = release.id
@@ -610,11 +611,11 @@ fun RepoDetailScreen(
                                                                     activeSyncJob = null
                                                                     if (res.success) {
                                                                         repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                                                        Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                                                        Toast.makeText(appContext, res.message, Toast.LENGTH_SHORT).show()
                                                                     } else {
                                                                         val st = if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
                                                                         repoStore.updateRepoSyncStatus(repo.id, st, res.message)
-                                                                        Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
+                                                                        Toast.makeText(appContext, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
                                                                     }
                                                                     withContext(Dispatchers.IO) {
                                                                         localApks = gitManager.getLocalApkFiles(repo.localPath)
@@ -690,7 +691,7 @@ fun RepoDetailScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    activeSyncJob = coroutineScope.launch {
+                                    activeSyncJob = SyncForegroundService.launchRepoTask(appContext, repo.id) {
                                         GitManager.resetCancelFlag(repo.id)
                                         isLoading = true
                                         repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
@@ -701,10 +702,10 @@ fun RepoDetailScreen(
                                         activeSyncJob = null
                                         if (res.success) {
                                             repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                            Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(appContext, res.message, Toast.LENGTH_SHORT).show()
                                         } else {
                                             repoStore.updateRepoSyncStatus(repo.id, "FAILED", res.message)
-                                            Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(appContext, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
                                         }
                                         refreshData()
                                     }
@@ -776,7 +777,7 @@ fun RepoDetailScreen(
                                                     Toast.makeText(context, strings.pleaseEnterCommitMessage, Toast.LENGTH_SHORT).show()
                                                     return@FillProgressButton
                                                 }
-                                                coroutineScope.launch {
+                                                SyncForegroundService.launchRepoTask(appContext, repo.id) {
                                                     GitManager.resetCancelFlag(repo.id)
                                                     isLoading = true
                                                     isCommitPushing = true
@@ -789,14 +790,14 @@ fun RepoDetailScreen(
                                                     val current = repoStore.getRepository(repo.id)
                                                     if (current?.lastSyncStatus == "CANCELLED" || GitManager.isSyncCancelled(repo.id)) {
                                                         refreshData()
-                                                        return@launch
+                                                        return@launchRepoTask
                                                     }
                                                     if (res.success) {
                                                         commitMessage = ""
-                                                        Toast.makeText(context, strings.commitAndPushSuccess, Toast.LENGTH_SHORT).show()
+                                                        Toast.makeText(appContext, strings.commitAndPushSuccess, Toast.LENGTH_SHORT).show()
                                                         refreshData()
                                                     } else {
-                                                        Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
+                                                        Toast.makeText(appContext, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
                                                     }
                                                 }
                                             }
@@ -1072,7 +1073,7 @@ fun RepoDetailScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    coroutineScope.launch {
+                                    activeSyncJob = SyncForegroundService.launchRepoTask(appContext, repo.id) {
                                         GitManager.resetCancelFlag(repo.id)
                                         isLoading = true
                                         repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
@@ -1080,17 +1081,18 @@ fun RepoDetailScreen(
                                             gitManager.recloneRepository(repo)
                                         }
                                         isLoading = false
+                                        activeSyncJob = null
                                         val current = repoStore.getRepository(repo.id)
                                         if (current?.lastSyncStatus == "CANCELLED" || GitManager.isSyncCancelled(repo.id)) {
                                             refreshData()
-                                            return@launch
+                                            return@launchRepoTask
                                         }
                                         if (res.success) {
                                             repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                            Toast.makeText(context, strings.cleanRecloneSuccess, Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(appContext, strings.cleanRecloneSuccess, Toast.LENGTH_SHORT).show()
                                         } else {
                                             repoStore.updateRepoSyncStatus(repo.id, "FAILED", res.message)
-                                            Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(appContext, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
                                         }
                                         refreshData()
                                     }

@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.9.2] - 2026-12-25
+
+### Deutsch
+- Feste Schaltflächenbreite für Fortschritts-Buttons sichergestellt sowie aktive Syncs und große APK-Downloads über SyncForegroundService (dataSync) gegen Abbrüche und Neustarts beim App-Wechsel abgesichert
+
+### English
+- Locked progress button width to prevent layout shifts and moved active syncs and large APK downloads onto SyncForegroundService (dataSync) so they never abort or restart when switching apps
+
 ## [1.9.1] - 2026-12-25
 
 ### Deutsch

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -269,38 +270,61 @@ fun FillProgressButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 ) {
     val haptics = LocalHapticFeedback.current
+    val tabularLabelStyle = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
 
     if (!isRunning) {
         val handleClick: () -> Unit = {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         }
+        val idleButtonContent: @Composable RowScope.() -> Unit = {
+            Box(contentAlignment = Alignment.Center) {
+                // Invisible sizer guarantees width is always at least as wide as "X 100 %"
+                Row(
+                    modifier = Modifier
+                        .graphicsLayer { alpha = 0f }
+                        .clearAndSetSemantics {},
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "100 %",
+                        style = tabularLabelStyle,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (idleIcon != null) {
+                        Icon(idleIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(idleText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
         if (outlined) {
             OutlinedButton(
                 onClick = handleClick,
                 enabled = enabled,
                 contentPadding = contentPadding,
-                modifier = modifier
-            ) {
-                if (idleIcon != null) {
-                    Icon(idleIcon, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(idleText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+                modifier = modifier,
+                content = idleButtonContent
+            )
         } else {
             Button(
                 onClick = handleClick,
                 enabled = enabled,
                 contentPadding = contentPadding,
-                modifier = modifier
-            ) {
-                if (idleIcon != null) {
-                    Icon(idleIcon, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(idleText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+                modifier = modifier,
+                content = idleButtonContent
+            )
         }
         return
     }
@@ -389,6 +413,46 @@ fun FillProgressButton(
                     }
             )
 
+            // Invisible width sizers keep button width locked to max(idleContent, "X 100 %")
+            Row(
+                modifier = Modifier
+                    .padding(contentPadding)
+                    .graphicsLayer { alpha = 0f }
+                    .clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (idleIcon != null) {
+                    Icon(idleIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = idleText,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .padding(contentPadding)
+                    .graphicsLayer { alpha = 0f }
+                    .clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "100 %",
+                    style = tabularLabelStyle,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
             // Base content layer (visible on unfilled track)
             Row(
                 modifier = Modifier.padding(contentPadding),
@@ -405,7 +469,7 @@ fun FillProgressButton(
                 Text(
                     text = labelText,
                     color = onSurfaceColor,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = tabularLabelStyle,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,
@@ -438,7 +502,7 @@ fun FillProgressButton(
                     Text(
                         text = labelText,
                         color = onPrimaryColor,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = tabularLabelStyle,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false,

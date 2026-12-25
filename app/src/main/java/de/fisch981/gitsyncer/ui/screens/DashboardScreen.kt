@@ -29,6 +29,7 @@ import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.GitRepositoryConfig
 import de.fisch981.gitsyncer.model.SyncProgressState
 import de.fisch981.gitsyncer.sync.GitSyncWorker
+import de.fisch981.gitsyncer.sync.SyncForegroundService
 import de.fisch981.gitsyncer.ui.components.FillProgressButton
 import de.fisch981.gitsyncer.ui.theme.GitGreen
 import de.fisch981.gitsyncer.ui.theme.GitRed
@@ -49,9 +50,10 @@ fun DashboardScreen(
     onNavigateToSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val coroutineScope = rememberCoroutineScope()
-    val repoStore = remember { RepositoryStore.getInstance(context) }
-    val gitManager = remember { GitManager(context) }
+    val repoStore = remember { RepositoryStore.getInstance(appContext) }
+    val gitManager = remember { GitManager(appContext) }
     val strings = LocalAppStrings.current
     val repositories by repoStore.repositories.collectAsState()
     val syncProgressMap by repoStore.syncProgress.collectAsState()
@@ -63,8 +65,6 @@ fun DashboardScreen(
     }
 
     var isSyncingAll by remember { mutableStateOf(false) }
-    var syncAllJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val activeSyncJobs = remember { mutableStateMapOf<String, kotlinx.coroutines.Job>() }
 
     // Check storage permission
     val hasStoragePermission = remember {
@@ -99,67 +99,66 @@ fun DashboardScreen(
                     IconButton(
                         onClick = {
                             if (isSyncingAll) {
-                                syncAllJob?.cancel()
-                                syncAllJob = null
                                 isSyncingAll = false
+                                SyncForegroundService.cancelBatchTask(appContext)
                                 repositories.forEach {
-                                    GitManager.cancelSync(it.id, it.localPath)
-                                    repoStore.clearSyncProgress(it.id)
                                     if (it.lastSyncStatus == "RUNNING") {
                                         repoStore.updateRepoSyncStatus(it.id, "CANCELLED", strings.statusCancelled)
                                     }
                                 }
-                                Toast.makeText(context, strings.statusCancelled, Toast.LENGTH_SHORT).show()
+                                Toast.makeText(appContext, strings.statusCancelled, Toast.LENGTH_SHORT).show()
                                 return@IconButton
                             }
 
                             val activeRepos = repositories.filter { it.isEnabled }.sortedBy { it.name.lowercase() }
                             if (activeRepos.isEmpty()) {
-                                Toast.makeText(context, strings.noRepositories, Toast.LENGTH_SHORT).show()
+                                Toast.makeText(appContext, strings.noRepositories, Toast.LENGTH_SHORT).show()
                                 return@IconButton
                             }
                             isSyncingAll = true
-                            syncAllJob = coroutineScope.launch {
+                            SyncForegroundService.launchBatchTask(appContext) {
                                 var updatedCount = 0
                                 var unchangedCount = 0
                                 var failedCount = 0
-                                for (repo in activeRepos) {
-                                    if (!isSyncingAll) break
-                                    GitManager.resetCancelFlag(repo.id)
-                                    repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
-                                    val res = withContext(Dispatchers.IO) {
-                                        gitManager.sync(repo)
-                                    }
-                                    if (!isSyncingAll || GitManager.isSyncCancelled(repo.id)) {
-                                        repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.statusCancelled)
-                                        break
-                                    }
-                                    if (res.success) {
-                                        repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                        if (res.hasChanges) updatedCount++ else unchangedCount++
-                                        if (repo.releaseApksOnly) {
-                                            val apkPending = GitSyncWorker.isApkUpdatePending(
-                                                context,
-                                                GitSyncWorker.findLatestApk(repo, res.downloadedApkPath)
-                                            )
-                                            if (res.hasChanges || apkPending) {
-                                                GitSyncWorker.showCompletionNotification(context, repo, res, strings, apkPending)
-                                            }
+                                try {
+                                    for (repo in activeRepos) {
+                                        if (!isSyncingAll) break
+                                        GitManager.resetCancelFlag(repo.id)
+                                        repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
+                                        val res = withContext(Dispatchers.IO) {
+                                            gitManager.sync(repo)
                                         }
-                                    } else {
-                                        failedCount++
-                                        val status = if (res.conflicts.isNotEmpty()) "CONFLICT" else if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
-                                        repoStore.updateRepoSyncStatus(repo.id, status, res.message)
+                                        if (!isSyncingAll || GitManager.isSyncCancelled(repo.id)) {
+                                            repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.statusCancelled)
+                                            break
+                                        }
+                                        if (res.success) {
+                                            repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
+                                            if (res.hasChanges) updatedCount++ else unchangedCount++
+                                            if (repo.releaseApksOnly) {
+                                                val apkPending = GitSyncWorker.isApkUpdatePending(
+                                                    appContext,
+                                                    GitSyncWorker.findLatestApk(repo, res.downloadedApkPath)
+                                                )
+                                                if (res.hasChanges || apkPending) {
+                                                    GitSyncWorker.showCompletionNotification(appContext, repo, res, strings, apkPending)
+                                                }
+                                            }
+                                        } else {
+                                            failedCount++
+                                            val status = if (res.conflicts.isNotEmpty()) "CONFLICT" else if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
+                                            repoStore.updateRepoSyncStatus(repo.id, status, res.message)
+                                        }
                                     }
+                                    val summaryMsg = when {
+                                        failedCount > 0 -> strings.syncSummaryWithErrors.format(updatedCount, unchangedCount, failedCount)
+                                        updatedCount > 0 -> strings.syncSummaryUpdated.format(updatedCount, unchangedCount)
+                                        else -> strings.syncSummaryAllUpToDate.format(activeRepos.size)
+                                    }
+                                    Toast.makeText(appContext, summaryMsg, Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    isSyncingAll = false
                                 }
-                                isSyncingAll = false
-                                syncAllJob = null
-                                val summaryMsg = when {
-                                    failedCount > 0 -> strings.syncSummaryWithErrors.format(updatedCount, unchangedCount, failedCount)
-                                    updatedCount > 0 -> strings.syncSummaryUpdated.format(updatedCount, unchangedCount)
-                                    else -> strings.syncSummaryAllUpToDate.format(activeRepos.size)
-                                }
-                                Toast.makeText(context, summaryMsg, Toast.LENGTH_SHORT).show()
                             }
                         },
                         enabled = repositories.any { it.isEnabled }
@@ -288,26 +287,25 @@ fun DashboardScreen(
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             },
                             onSync = {
-                                val job = coroutineScope.launch {
+                                SyncForegroundService.launchRepoTask(appContext, repo.id) {
                                     GitManager.resetCancelFlag(repo.id)
                                     repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
                                     val res = withContext(Dispatchers.IO) {
                                         gitManager.sync(repo)
                                     }
-                                    activeSyncJobs.remove(repo.id)
                                     val current = repoStore.getRepository(repo.id)
                                     if (current?.lastSyncStatus == "CANCELLED" || GitManager.isSyncCancelled(repo.id)) {
-                                        return@launch
+                                        return@launchRepoTask
                                     }
                                     if (res.success) {
                                         repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
                                         if (repo.releaseApksOnly) {
                                             val apkPending = GitSyncWorker.isApkUpdatePending(
-                                                context,
+                                                appContext,
                                                 GitSyncWorker.findLatestApk(repo, res.downloadedApkPath)
                                             )
                                             if (res.hasChanges || apkPending) {
-                                                GitSyncWorker.showCompletionNotification(context, repo, res, strings, apkPending)
+                                                GitSyncWorker.showCompletionNotification(appContext, repo, res, strings, apkPending)
                                             }
                                         }
                                         val msg = when {
@@ -315,22 +313,18 @@ fun DashboardScreen(
                                             !res.hasChanges -> "${repo.name}: ${strings.alreadyUpToDate}"
                                             else -> "${repo.name}: ${strings.statusSuccess}!"
                                         }
-                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
                                     } else {
                                         val status = if (res.conflicts.isNotEmpty()) "CONFLICT" else if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
                                         repoStore.updateRepoSyncStatus(repo.id, status, res.message)
-                                        Toast.makeText(context, "${repo.name}: ${res.message}", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(appContext, "${repo.name}: ${res.message}", Toast.LENGTH_LONG).show()
                                     }
                                 }
-                                activeSyncJobs[repo.id] = job
                             },
                             onCancel = {
-                                GitManager.cancelSync(repo.id, repo.localPath)
-                                repoStore.clearSyncProgress(repo.id)
-                                activeSyncJobs[repo.id]?.cancel()
-                                activeSyncJobs.remove(repo.id)
+                                SyncForegroundService.cancelRepoTask(appContext, repo.id, repo.localPath)
                                 repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.statusCancelled)
-                                Toast.makeText(context, "${repo.name}: ${strings.statusCancelled}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(appContext, "${repo.name}: ${strings.statusCancelled}", Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
