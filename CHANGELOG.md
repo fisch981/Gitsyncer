@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.9.1] - 2026-12-25
+
+### Deutsch
+- Vertikale Ausrichtung des Fortschritts-Buttons korrigiert sowie große APK-Downloads mit 20s-Stall-Erkennung, automatischem HTTP-Range-Resume und sofortigem Socket-Abbruch stabilisiert
+
+### English
+- Fixed vertical alignment of running progress button and stabilized large APK downloads with 20s stall detection, automatic HTTP Range resume, and instant socket cancel
+
 ## [1.9.0] - 2026-12-25
 
 ### Deutsch

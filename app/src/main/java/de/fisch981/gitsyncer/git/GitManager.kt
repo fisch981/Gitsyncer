@@ -97,10 +97,16 @@ class GitManager(private val context: Context) {
         private val repoLocks = ConcurrentHashMap<String, Any>()
         private val cancelFlags = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicBoolean>()
         private val activeTransports = ConcurrentHashMap<String, Transport>()
+        private val activeClosers = ConcurrentHashMap<String, () -> Unit>()
         private val activeThreads = ConcurrentHashMap<String, Thread>()
 
         fun cancelSync(repoId: String, localPath: String? = null) {
             cancelFlags.computeIfAbsent(repoId) { java.util.concurrent.atomic.AtomicBoolean(false) }.set(true)
+            try {
+                activeClosers.remove(repoId)?.invoke()
+            } catch (e: Throwable) {
+                e.printStackTrace()
+            }
             try {
                 activeTransports[repoId]?.close()
             } catch (e: Throwable) {
@@ -468,6 +474,7 @@ class GitManager(private val context: Context) {
 
                 return result ?: SyncResult(success = false, message = "Sync fehlgeschlagen")
             } finally {
+                activeClosers.remove(config.id)
                 activeTransports.remove(config.id)
                 activeThreads.remove(config.id)
                 repoStore.clearSyncProgress(config.id)
@@ -504,6 +511,7 @@ class GitManager(private val context: Context) {
             return try {
                 block(cancelFlag)
             } finally {
+                activeClosers.remove(config.id)
                 activeTransports.remove(config.id)
                 activeThreads.remove(config.id)
                 repoStore.clearSyncProgress(config.id)
@@ -661,6 +669,13 @@ class GitManager(private val context: Context) {
                 progressListener = { msg, assetPct ->
                     val overallPct = (((idx * 100) + assetPct.coerceIn(0, 100)) / apkAssets.size).coerceIn(0, 100)
                     emitProgress(config.id, msg, overallPct, releaseId, progressListener)
+                },
+                onActiveConnection = { closer ->
+                    if (closer != null) {
+                        activeClosers[config.id] = closer
+                    } else {
+                        activeClosers.remove(config.id)
+                    }
                 }
             )
             dlResult.onFailure { err ->

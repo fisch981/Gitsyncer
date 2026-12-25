@@ -510,7 +510,10 @@ fun RepositoryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     val isRunning = repo.lastSyncStatus == "RUNNING" || syncProgress != null
                     FillProgressButton(
                         isRunning = isRunning,

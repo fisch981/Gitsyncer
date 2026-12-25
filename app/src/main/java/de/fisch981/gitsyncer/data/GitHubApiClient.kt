@@ -253,134 +253,224 @@ class GitHubApiClient {
         token: String,
         destFile: File,
         isCancelled: () -> Boolean = { false },
-        progressListener: ((String, Int) -> Unit)? = null
+        progressListener: ((String, Int) -> Unit)? = null,
+        onActiveConnection: ((() -> Unit)?) -> Unit = {}
     ): Result<File> {
-        var apiConn: HttpURLConnection? = null
-        var downloadConn: HttpURLConnection? = null
         val parentDir = destFile.parentFile ?: destFile.absoluteFile.parentFile
         val tmpFile = File(parentDir, "._${destFile.name}.tmp")
+        val maxAttempts = 5
+        var lastError: Exception? = null
+        var downloadedBytes = 0L
 
-        return try {
-            if (isCancelled()) {
-                return Result.failure(Exception("Download durch Benutzer abgebrochen"))
-            }
-
-            apiConn = (URL(asset.url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                if (token.isNotBlank()) {
-                    setRequestProperty("Authorization", "Bearer ${token.trim()}")
-                }
-                setRequestProperty("Accept", "application/octet-stream")
-                setRequestProperty("User-Agent", "GitSyncer-Android")
-                connectTimeout = 20000
-                readTimeout = 60000
-            }
-
-            val firstCode = apiConn.responseCode
-            val streamConn: HttpURLConnection = if (firstCode in listOf(301, 302, 303, 307, 308)) {
-                val location = apiConn.getHeaderField("Location")
-                apiConn.disconnect()
-                apiConn = null
-                if (location.isNullOrBlank()) {
-                    return Result.failure(Exception("Weiterleitung ohne Ziel-URL (HTTP $firstCode)"))
-                }
-                // Pre-signed S3/Azure URL must NOT receive the GitHub Authorization header
-                downloadConn = (URL(location).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "GitSyncer-Android")
-                    connectTimeout = 20000
-                    readTimeout = 60000
-                }
-                downloadConn
+        parentDir?.mkdirs()
+        if (tmpFile.exists()) {
+            val existingLen = tmpFile.length()
+            if (asset.size > 0L && existingLen in 1L until asset.size) {
+                downloadedBytes = existingLen
             } else {
-                apiConn
+                tmpFile.delete()
             }
+        }
 
-            val finalCode = streamConn.responseCode
-            if (finalCode !in 200..299) {
-                val errBody = readStreamText(streamConn, true)
-                return Result.failure(
-                    Exception(
-                        if (finalCode == 401 || finalCode == 403 || finalCode == 404) {
-                            formatApiError(finalCode, errBody)
-                        } else {
-                            "Download fehlgeschlagen (HTTP $finalCode): ${errBody.take(150)}"
+        try {
+            for (attempt in 1..maxAttempts) {
+                if (isCancelled()) {
+                    tmpFile.delete()
+                    return Result.failure(Exception("Download durch Benutzer abgebrochen"))
+                }
+
+                var apiConn: HttpURLConnection? = null
+                var downloadConn: HttpURLConnection? = null
+                var fatalError: Exception? = null
+                var shouldRetryImmediately = false
+
+                try {
+                    apiConn = (URL(asset.url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = false
+                        if (token.isNotBlank()) {
+                            setRequestProperty("Authorization", "Bearer ${token.trim()}")
                         }
-                    )
-                )
-            }
+                        setRequestProperty("Accept", "application/octet-stream")
+                        setRequestProperty("Accept-Encoding", "identity")
+                        setRequestProperty("Connection", "close")
+                        setRequestProperty("User-Agent", "GitSyncer-Android")
+                        connectTimeout = 15000
+                        readTimeout = 20000
+                    }
 
-            parentDir?.mkdirs()
-            if (tmpFile.exists()) tmpFile.delete()
-
-            val expectedTotal = if (asset.size > 0) asset.size else streamConn.contentLengthLong
-            var downloadedBytes = 0L
-            var lastReportedPct = -1
-            var lastReportTime = 0L
-
-            if (progressListener != null && expectedTotal > 0) {
-                lastReportedPct = 0
-                lastReportTime = System.currentTimeMillis()
-                progressListener.invoke("Lade ${asset.name}: 0%", 0)
-            }
-
-            BufferedInputStream(streamConn.inputStream, 64 * 1024).use { input ->
-                BufferedOutputStream(FileOutputStream(tmpFile), 64 * 1024).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        if (isCancelled()) {
-                            return Result.failure(Exception("Download durch Benutzer abgebrochen"))
+                    val firstCode = apiConn.responseCode
+                    val streamConn: HttpURLConnection = if (firstCode in listOf(301, 302, 303, 307, 308)) {
+                        val location = apiConn.getHeaderField("Location")
+                        apiConn.disconnect()
+                        apiConn = null
+                        if (location.isNullOrBlank()) {
+                            tmpFile.delete()
+                            return Result.failure(Exception("Weiterleitung ohne Ziel-URL (HTTP $firstCode)"))
                         }
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        downloadedBytes += read
-
-                        if (progressListener != null && expectedTotal > 0) {
-                            val pct = ((downloadedBytes * 100L) / expectedTotal).toInt().coerceIn(0, 100)
-                            val now = System.currentTimeMillis()
-                            if (pct != lastReportedPct && (now - lastReportTime >= 120L || pct == 100)) {
-                                lastReportedPct = pct
-                                lastReportTime = now
-                                progressListener.invoke("Lade ${asset.name}: $pct%", pct)
+                        // Pre-signed S3/Azure URL must NOT receive the GitHub Authorization header
+                        downloadConn = (URL(location).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            instanceFollowRedirects = true
+                            setRequestProperty("Accept-Encoding", "identity")
+                            setRequestProperty("Connection", "close")
+                            setRequestProperty("User-Agent", "GitSyncer-Android")
+                            if (downloadedBytes > 0L) {
+                                setRequestProperty("Range", "bytes=$downloadedBytes-")
+                            }
+                            connectTimeout = 15000
+                            readTimeout = 20000
+                        }
+                        downloadConn
+                    } else {
+                        if (downloadedBytes > 0L) {
+                            apiConn.disconnect()
+                            apiConn = (URL(asset.url).openConnection() as HttpURLConnection).apply {
+                                requestMethod = "GET"
+                                instanceFollowRedirects = false
+                                if (token.isNotBlank()) {
+                                    setRequestProperty("Authorization", "Bearer ${token.trim()}")
+                                }
+                                setRequestProperty("Accept", "application/octet-stream")
+                                setRequestProperty("Accept-Encoding", "identity")
+                                setRequestProperty("Connection", "close")
+                                setRequestProperty("Range", "bytes=$downloadedBytes-")
+                                setRequestProperty("User-Agent", "GitSyncer-Android")
+                                connectTimeout = 15000
+                                readTimeout = 20000
                             }
                         }
+                        apiConn
                     }
-                    output.flush()
+
+                    onActiveConnection {
+                        try { streamConn.disconnect() } catch (_: Throwable) {}
+                    }
+
+                    val finalCode = streamConn.responseCode
+                    if (finalCode == 416) {
+                        // Range not satisfiable -> restart cleanly from byte 0
+                        tmpFile.delete()
+                        downloadedBytes = 0L
+                        shouldRetryImmediately = true
+                        continue
+                    }
+
+                    if (finalCode == 401 || finalCode == 403 || finalCode == 404) {
+                        val errBody = readStreamText(streamConn, true)
+                        fatalError = Exception(formatApiError(finalCode, errBody))
+                    } else if (finalCode !in 200..299) {
+                        val errBody = readStreamText(streamConn, true)
+                        lastError = Exception("Download fehlgeschlagen (HTTP $finalCode): ${errBody.take(150)}")
+                    } else {
+                        val isResume = finalCode == HttpURLConnection.HTTP_PARTIAL && downloadedBytes > 0L
+                        if (!isResume) {
+                            downloadedBytes = 0L
+                        }
+                        val contentLen = streamConn.contentLengthLong
+                        val expectedTotal = when {
+                            asset.size > 0L -> asset.size
+                            isResume && contentLen > 0L -> downloadedBytes + contentLen
+                            contentLen > 0L -> contentLen
+                            else -> -1L
+                        }
+
+                        var lastReportedPct = -1
+                        var lastReportTime = 0L
+
+                        if (progressListener != null && expectedTotal > 0L) {
+                            val startPct = ((downloadedBytes * 100L) / expectedTotal).toInt().coerceIn(0, 100)
+                            lastReportedPct = startPct
+                            lastReportTime = System.currentTimeMillis()
+                            progressListener.invoke("Lade ${asset.name}: $startPct%", startPct)
+                        }
+
+                        BufferedInputStream(streamConn.inputStream, 64 * 1024).use { input ->
+                            BufferedOutputStream(FileOutputStream(tmpFile, isResume), 64 * 1024).use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    if (isCancelled()) {
+                                        tmpFile.delete()
+                                        return Result.failure(Exception("Download durch Benutzer abgebrochen"))
+                                    }
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    output.write(buffer, 0, read)
+                                    downloadedBytes += read
+
+                                    if (progressListener != null && expectedTotal > 0L) {
+                                        val pct = ((downloadedBytes * 100L) / expectedTotal).toInt().coerceIn(0, 100)
+                                        val now = System.currentTimeMillis()
+                                        if (pct != lastReportedPct && (now - lastReportTime >= 120L || pct == 100)) {
+                                            lastReportedPct = pct
+                                            lastReportTime = now
+                                            progressListener.invoke("Lade ${asset.name}: $pct%", pct)
+                                        }
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+
+                        if (isCancelled()) {
+                            tmpFile.delete()
+                            return Result.failure(Exception("Download durch Benutzer abgebrochen"))
+                        }
+
+                        val complete = downloadedBytes > 0L && (asset.size <= 0L || downloadedBytes == asset.size)
+                        if (complete) {
+                            destFile.parentFile?.mkdirs()
+                            if (destFile.exists()) {
+                                destFile.delete()
+                            }
+                            if (!tmpFile.renameTo(destFile)) {
+                                tmpFile.copyTo(destFile, overwrite = true)
+                                tmpFile.delete()
+                            }
+                            return Result.success(destFile)
+                        } else {
+                            lastError = Exception(
+                                "Unvollständiger Download von ${asset.name} ($downloadedBytes von ${asset.size} Bytes)"
+                            )
+                        }
+                    }
+                } catch (e: java.io.IOException) {
+                    if (isCancelled()) {
+                        tmpFile.delete()
+                        return Result.failure(Exception("Download durch Benutzer abgebrochen"))
+                    }
+                    lastError = e
+                } catch (e: Exception) {
+                    if (isCancelled()) {
+                        tmpFile.delete()
+                        return Result.failure(Exception("Download durch Benutzer abgebrochen"))
+                    }
+                    fatalError = e
+                } finally {
+                    onActiveConnection(null)
+                    try { apiConn?.disconnect() } catch (_: Throwable) {}
+                    try { downloadConn?.disconnect() } catch (_: Throwable) {}
+                }
+
+                if (fatalError != null) {
+                    tmpFile.delete()
+                    return Result.failure(fatalError)
+                }
+
+                if (!shouldRetryImmediately && attempt < maxAttempts && !isCancelled()) {
+                    try { Thread.sleep(1000L * attempt) } catch (_: InterruptedException) {
+                        if (isCancelled()) {
+                            tmpFile.delete()
+                            return Result.failure(Exception("Download durch Benutzer abgebrochen"))
+                        }
+                    }
                 }
             }
 
-            if (isCancelled()) {
-                tmpFile.delete()
-                return Result.failure(Exception("Download durch Benutzer abgebrochen"))
-            }
-
-            if (downloadedBytes <= 0L || (asset.size > 0L && downloadedBytes != asset.size)) {
-                tmpFile.delete()
-                return Result.failure(
-                    Exception("Unvollständiger Download von ${asset.name} ($downloadedBytes von ${asset.size} Bytes)")
-                )
-            }
-
-            destFile.parentFile?.mkdirs()
-            if (destFile.exists()) {
-                destFile.delete()
-            }
-            if (!tmpFile.renameTo(destFile)) {
-                tmpFile.copyTo(destFile, overwrite = true)
-                tmpFile.delete()
-            }
-
-            Result.success(destFile)
-        } catch (e: Exception) {
-            if (tmpFile.exists()) tmpFile.delete()
-            Result.failure(e)
+            tmpFile.delete()
+            return Result.failure(lastError ?: Exception("Download von ${asset.name} fehlgeschlagen"))
         } finally {
-            if (tmpFile.exists()) tmpFile.delete()
-            try { apiConn?.disconnect() } catch (_: Throwable) {}
-            try { downloadConn?.disconnect() } catch (_: Throwable) {}
+            onActiveConnection(null)
         }
     }
 

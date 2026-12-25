@@ -342,13 +342,14 @@ fun FillProgressButton(
     val labelText = if (clampedTarget != null) "$clampedTarget %" else "…"
 
     Surface(
-        modifier = modifier
-            .heightIn(min = 40.dp)
-            .clip(CircleShape)
-            .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        modifier = modifier.defaultMinSize(
+            minWidth = ButtonDefaults.MinWidth,
+            minHeight = ButtonDefaults.MinHeight
+        ),
         shape = CircleShape,
         color = trackColor,
         border = BorderStroke(1.dp, borderColor)
