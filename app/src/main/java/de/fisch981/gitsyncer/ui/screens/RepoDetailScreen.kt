@@ -30,8 +30,8 @@ import de.fisch981.gitsyncer.data.GitHubRelease
 import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.*
+import de.fisch981.gitsyncer.ui.components.FillProgressButton
 import de.fisch981.gitsyncer.ui.components.GlidePillSegmentedControl
-import de.fisch981.gitsyncer.ui.components.ProgressButtonContent
 import de.fisch981.gitsyncer.ui.components.SkeletonCardList
 import de.fisch981.gitsyncer.ui.components.SquashSwitch
 import de.fisch981.gitsyncer.ui.theme.AppStrings
@@ -92,6 +92,7 @@ fun RepoDetailScreen(
     val strings = LocalAppStrings.current
 
     val repoList by repoStore.repositories.collectAsState()
+    val syncProgressMap by repoStore.syncProgress.collectAsState()
     val repo = repoList.firstOrNull { it.id == repoId }
 
     if (repo == null) {
@@ -164,6 +165,23 @@ fun RepoDetailScreen(
         }
     }
 
+    val repoProgress = syncProgressMap[repo.id]
+    val isRepoRunning = repo.lastSyncStatus == "RUNNING" || repoProgress != null
+
+    fun cancelCurrentSync() {
+        activeSyncJob?.cancel()
+        activeSyncJob = null
+        GitManager.cancelSync(repo.id, repo.localPath)
+        repoStore.clearSyncProgress(repo.id)
+        isLoading = false
+        isSyncActionRunning = false
+        isCommitPushing = false
+        downloadingReleaseId = null
+        repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.syncAbortedByUser)
+        Toast.makeText(context, strings.statusCancelled, Toast.LENGTH_SHORT).show()
+        refreshData()
+    }
+
     LaunchedEffect(repo.releaseApksOnly) {
         if (repo.releaseApksOnly && selectedTabIndex > 1) {
             selectedTabIndex = 0
@@ -216,17 +234,9 @@ fun RepoDetailScreen(
                             tint = if (repo.isEnabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                         )
                     }
-                    if (isLoading || repo.lastSyncStatus == "RUNNING") {
+                    if (isLoading || isRepoRunning) {
                         IconButton(
-                            onClick = {
-                                activeSyncJob?.cancel()
-                                activeSyncJob = null
-                                GitManager.cancelSync(repo.id, repo.localPath)
-                                isLoading = false
-                                repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.syncAbortedByUser)
-                                Toast.makeText(context, strings.statusCancelled, Toast.LENGTH_SHORT).show()
-                                refreshData()
-                            }
+                            onClick = { cancelCurrentSync() }
                         ) {
                             Icon(Icons.Default.Close, contentDescription = strings.cancel, tint = MaterialTheme.colorScheme.error)
                         }
@@ -398,40 +408,42 @@ fun RepoDetailScreen(
                                             }
                                         }
 
-                                        Button(
-                                            onClick = {
-                                                activeSyncJob = coroutineScope.launch {
-                                                    GitManager.resetCancelFlag(repo.id)
-                                                    isLoading = true
-                                                    isSyncActionRunning = true
-                                                    repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
-                                                    val res = withContext(Dispatchers.IO) {
-                                                        gitManager.sync(repo)
-                                                    }
-                                                    isSyncActionRunning = false
-                                                    isLoading = false
-                                                    activeSyncJob = null
-                                                    if (res.success) {
-                                                        repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                                        Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
-                                                    } else {
-                                                        val st = if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
-                                                        repoStore.updateRepoSyncStatus(repo.id, st, res.message)
-                                                        Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
-                                                    }
-                                                    refreshData()
-                                                }
-                                            },
+                                        val isLatestRunning = isRepoRunning && repoProgress?.releaseId == null && downloadingReleaseId == null
+                                        FillProgressButton(
+                                            isRunning = isLatestRunning,
+                                            progress = if (isLatestRunning) repoProgress?.percent else null,
+                                            idleIcon = Icons.Default.CloudDownload,
+                                            idleText = strings.checkAndDownloadLatestRelease,
                                             modifier = Modifier.fillMaxWidth(),
-                                            enabled = !isLoading
-                                        ) {
-                                            ProgressButtonContent(
-                                                isLoading = isSyncActionRunning,
-                                                idleIcon = Icons.Default.CloudDownload,
-                                                idleText = strings.checkAndDownloadLatestRelease,
-                                                loadingText = strings.syncing
-                                            )
-                                        }
+                                            enabled = !isRepoRunning || isLatestRunning,
+                                            onClick = {
+                                                if (isLatestRunning) {
+                                                    cancelCurrentSync()
+                                                } else {
+                                                    activeSyncJob = coroutineScope.launch {
+                                                        GitManager.resetCancelFlag(repo.id)
+                                                        isLoading = true
+                                                        isSyncActionRunning = true
+                                                        repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
+                                                        val res = withContext(Dispatchers.IO) {
+                                                            gitManager.sync(repo)
+                                                        }
+                                                        isSyncActionRunning = false
+                                                        isLoading = false
+                                                        activeSyncJob = null
+                                                        if (res.success) {
+                                                            repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
+                                                            Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            val st = if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
+                                                            repoStore.updateRepoSyncStatus(repo.id, st, res.message)
+                                                            Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
+                                                        }
+                                                        refreshData()
+                                                    }
+                                                }
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -572,42 +584,45 @@ fun RepoDetailScreen(
                                                         )
                                                     }
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    OutlinedButton(
+                                                    val isThisReleaseRunning = isRepoRunning && (repoProgress?.releaseId == release.id || downloadingReleaseId == release.id)
+                                                    FillProgressButton(
+                                                        isRunning = isThisReleaseRunning,
+                                                        progress = if (isThisReleaseRunning) repoProgress?.percent else null,
+                                                        idleIcon = Icons.Default.Download,
+                                                        idleText = strings.downloadAction,
+                                                        outlined = true,
+                                                        enabled = !isRepoRunning || isThisReleaseRunning,
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                                         onClick = {
-                                                            activeSyncJob = coroutineScope.launch {
-                                                                GitManager.resetCancelFlag(repo.id)
-                                                                isLoading = true
-                                                                downloadingReleaseId = release.id
-                                                                repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
-                                                                val res = withContext(Dispatchers.IO) {
-                                                                    gitManager.downloadSpecificReleaseApks(repo, release)
-                                                                }
-                                                                downloadingReleaseId = null
-                                                                isLoading = false
-                                                                activeSyncJob = null
-                                                                if (res.success) {
-                                                                    repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
-                                                                } else {
-                                                                    val st = if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
-                                                                    repoStore.updateRepoSyncStatus(repo.id, st, res.message)
-                                                                    Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
-                                                                }
-                                                                withContext(Dispatchers.IO) {
-                                                                    localApks = gitManager.getLocalApkFiles(repo.localPath)
+                                                            if (isThisReleaseRunning) {
+                                                                cancelCurrentSync()
+                                                            } else {
+                                                                activeSyncJob = coroutineScope.launch {
+                                                                    GitManager.resetCancelFlag(repo.id)
+                                                                    isLoading = true
+                                                                    downloadingReleaseId = release.id
+                                                                    repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
+                                                                    val res = withContext(Dispatchers.IO) {
+                                                                        gitManager.downloadSpecificReleaseApks(repo, release)
+                                                                    }
+                                                                    downloadingReleaseId = null
+                                                                    isLoading = false
+                                                                    activeSyncJob = null
+                                                                    if (res.success) {
+                                                                        repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
+                                                                        Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                                                    } else {
+                                                                        val st = if (res.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
+                                                                        repoStore.updateRepoSyncStatus(repo.id, st, res.message)
+                                                                        Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
+                                                                    }
+                                                                    withContext(Dispatchers.IO) {
+                                                                        localApks = gitManager.getLocalApkFiles(repo.localPath)
+                                                                    }
                                                                 }
                                                             }
-                                                        },
-                                                        enabled = !isLoading,
-                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                                    ) {
-                                                        ProgressButtonContent(
-                                                            isLoading = downloadingReleaseId == release.id,
-                                                            idleIcon = Icons.Default.Download,
-                                                            idleText = strings.downloadAction,
-                                                            loadingText = strings.downloadAction
-                                                        )
-                                                    }
+                                                        }
+                                                    )
                                                 }
                                             }
                                         }
@@ -744,11 +759,22 @@ fun RepoDetailScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Button(
+                                        val isPushRunning = isCommitPushing || isRepoRunning
+                                        FillProgressButton(
+                                            isRunning = isPushRunning,
+                                            progress = if (isPushRunning) repoProgress?.percent else null,
+                                            idleIcon = Icons.Default.Upload,
+                                            idleText = strings.commitAndPush,
+                                            modifier = Modifier.weight(1f),
+                                            enabled = (!isLoading && changes.isNotEmpty()) || isPushRunning,
                                             onClick = {
+                                                if (isPushRunning) {
+                                                    cancelCurrentSync()
+                                                    return@FillProgressButton
+                                                }
                                                 if (commitMessage.isBlank()) {
                                                     Toast.makeText(context, strings.pleaseEnterCommitMessage, Toast.LENGTH_SHORT).show()
-                                                    return@Button
+                                                    return@FillProgressButton
                                                 }
                                                 coroutineScope.launch {
                                                     GitManager.resetCancelFlag(repo.id)
@@ -773,17 +799,8 @@ fun RepoDetailScreen(
                                                         Toast.makeText(context, "${strings.error}: ${res.message}", Toast.LENGTH_LONG).show()
                                                     }
                                                 }
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            enabled = !isLoading && changes.isNotEmpty()
-                                        ) {
-                                            ProgressButtonContent(
-                                                isLoading = isCommitPushing,
-                                                idleIcon = Icons.Default.Upload,
-                                                idleText = strings.commitAndPush,
-                                                loadingText = strings.syncing
-                                            )
-                                        }
+                                            }
+                                        )
 
                                         OutlinedButton(
                                             onClick = { refreshData() },

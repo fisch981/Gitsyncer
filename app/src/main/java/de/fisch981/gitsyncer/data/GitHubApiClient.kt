@@ -320,6 +320,12 @@ class GitHubApiClient {
             var lastReportedPct = -1
             var lastReportTime = 0L
 
+            if (progressListener != null && expectedTotal > 0) {
+                lastReportedPct = 0
+                lastReportTime = System.currentTimeMillis()
+                progressListener.invoke("Lade ${asset.name}: 0%", 0)
+            }
+
             BufferedInputStream(streamConn.inputStream, 64 * 1024).use { input ->
                 BufferedOutputStream(FileOutputStream(tmpFile), 64 * 1024).use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -335,7 +341,7 @@ class GitHubApiClient {
                         if (progressListener != null && expectedTotal > 0) {
                             val pct = ((downloadedBytes * 100L) / expectedTotal).toInt().coerceIn(0, 100)
                             val now = System.currentTimeMillis()
-                            if (pct != lastReportedPct && (now - lastReportTime >= 500L || pct == 100)) {
+                            if (pct != lastReportedPct && (now - lastReportTime >= 120L || pct == 100)) {
                                 lastReportedPct = pct
                                 lastReportTime = now
                                 progressListener.invoke("Lade ${asset.name}: $pct%", pct)

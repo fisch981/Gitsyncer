@@ -27,8 +27,9 @@ import androidx.compose.ui.unit.sp
 import de.fisch981.gitsyncer.data.RepositoryStore
 import de.fisch981.gitsyncer.git.GitManager
 import de.fisch981.gitsyncer.model.GitRepositoryConfig
+import de.fisch981.gitsyncer.model.SyncProgressState
 import de.fisch981.gitsyncer.sync.GitSyncWorker
-import de.fisch981.gitsyncer.ui.components.ProgressButtonContent
+import de.fisch981.gitsyncer.ui.components.FillProgressButton
 import de.fisch981.gitsyncer.ui.theme.GitGreen
 import de.fisch981.gitsyncer.ui.theme.GitRed
 import de.fisch981.gitsyncer.ui.theme.LocalAppStrings
@@ -53,6 +54,7 @@ fun DashboardScreen(
     val gitManager = remember { GitManager(context) }
     val strings = LocalAppStrings.current
     val repositories by repoStore.repositories.collectAsState()
+    val syncProgressMap by repoStore.syncProgress.collectAsState()
     val sortedRepositories = remember(repositories) {
         repositories.sortedWith(
             compareByDescending<GitRepositoryConfig> { it.isEnabled }
@@ -102,6 +104,7 @@ fun DashboardScreen(
                                 isSyncingAll = false
                                 repositories.forEach {
                                     GitManager.cancelSync(it.id, it.localPath)
+                                    repoStore.clearSyncProgress(it.id)
                                     if (it.lastSyncStatus == "RUNNING") {
                                         repoStore.updateRepoSyncStatus(it.id, "CANCELLED", strings.statusCancelled)
                                     }
@@ -276,6 +279,7 @@ fun DashboardScreen(
                     items(sortedRepositories, key = { it.id }) { repo ->
                         RepositoryCard(
                             repo = repo,
+                            syncProgress = syncProgressMap[repo.id],
                             onOpen = { onOpenRepo(repo.id) },
                             onEdit = { onEditRepo(repo.id) },
                             onToggleEnabled = {
@@ -322,6 +326,7 @@ fun DashboardScreen(
                             },
                             onCancel = {
                                 GitManager.cancelSync(repo.id, repo.localPath)
+                                repoStore.clearSyncProgress(repo.id)
                                 activeSyncJobs[repo.id]?.cancel()
                                 activeSyncJobs.remove(repo.id)
                                 repoStore.updateRepoSyncStatus(repo.id, "CANCELLED", strings.statusCancelled)
@@ -342,7 +347,8 @@ fun RepositoryCard(
     onEdit: () -> Unit,
     onToggleEnabled: () -> Unit,
     onSync: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    syncProgress: SyncProgressState? = null
 ) {
     val strings = LocalAppStrings.current
     val haptics = LocalHapticFeedback.current
@@ -505,39 +511,16 @@ fun RepositoryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val isRunning = repo.lastSyncStatus == "RUNNING"
-                    if (isRunning) {
-                        OutlinedButton(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onCancel()
-                            },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            ProgressButtonContent(
-                                isLoading = true,
-                                idleText = strings.cancel,
-                                loadingText = strings.cancel,
-                                progressColor = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSync()
-                            },
-                            enabled = repo.isEnabled,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            ProgressButtonContent(
-                                isLoading = false,
-                                idleIcon = if (repo.releaseApksOnly) Icons.Default.Download else Icons.Default.Sync,
-                                idleText = if (repo.releaseApksOnly) strings.releaseDownload else strings.syncNow
-                            )
-                        }
-                    }
+                    val isRunning = repo.lastSyncStatus == "RUNNING" || syncProgress != null
+                    FillProgressButton(
+                        isRunning = isRunning,
+                        progress = syncProgress?.percent,
+                        idleIcon = if (repo.releaseApksOnly) Icons.Default.Download else Icons.Default.Sync,
+                        idleText = if (repo.releaseApksOnly) strings.releaseDownload else strings.syncNow,
+                        enabled = repo.isEnabled,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        onClick = { if (isRunning) onCancel() else onSync() }
+                    )
 
                     OutlinedButton(
                         onClick = onOpen,

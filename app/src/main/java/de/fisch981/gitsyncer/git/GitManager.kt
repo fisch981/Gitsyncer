@@ -30,6 +30,17 @@ class GitManager(private val context: Context) {
     private val repoStore = RepositoryStore.getInstance(context)
     private val githubApi = GitHubApiClient()
 
+    private fun emitProgress(
+        repoId: String,
+        message: String,
+        percent: Int?,
+        releaseId: Long? = null,
+        progressListener: ((String, Int) -> Unit)? = null
+    ) {
+        repoStore.updateSyncProgress(repoId, percent, message, releaseId)
+        progressListener?.invoke(message, percent ?: 0)
+    }
+
     private fun isTransientNetworkError(t: Throwable): Boolean {
         val msg = ((t.message ?: "") + " " + (t.cause?.message ?: "")).lowercase()
         return msg.contains("connection abort") ||
@@ -247,8 +258,10 @@ class GitManager(private val context: Context) {
                     resetJGitInflaterCache()
 
                     if (attempt > 1) {
-                        progressListener?.invoke("Wiederhole Klonversuch ($attempt/$maxRetries) nach Netzwerkunterbrechung...", 5)
+                        emitProgress(config.id, "Wiederhole Klonversuch ($attempt/$maxRetries) nach Netzwerkunterbrechung...", null, null, progressListener)
                         try { Thread.sleep(2000L * (attempt - 1)) } catch (_: Throwable) {}
+                    } else {
+                        emitProgress(config.id, "Verbinde...", null, null, progressListener)
                     }
 
                     if (cancelFlag.get()) {
@@ -260,6 +273,8 @@ class GitManager(private val context: Context) {
                         private var totalTasks = 0
                         private var currentWork = 0
                         private var totalWork = 0
+                        private var lastReportedPct = -1
+                        private var lastReportMs = 0L
 
                         override fun start(totalTasks: Int) {
                             this.totalTasks = totalTasks
@@ -268,13 +283,26 @@ class GitManager(private val context: Context) {
                         override fun beginTask(title: String?, totalWork: Int) {
                             this.totalWork = totalWork
                             this.currentWork = 0
-                            progressListener?.invoke(title ?: "Cloning...", 0)
+                            this.lastReportedPct = -1
+                            this.lastReportMs = System.currentTimeMillis()
+                            emitProgress(
+                                config.id,
+                                title ?: "Cloning...",
+                                if (totalWork > 0) 0 else null,
+                                null,
+                                progressListener
+                            )
                         }
 
                         override fun update(completed: Int) {
                             currentWork += completed
-                            val pct = if (totalWork > 0) (currentWork * 100) / totalWork else 0
-                            progressListener?.invoke("Downloading: $pct%", pct)
+                            val pct = if (totalWork > 0) ((currentWork * 100) / totalWork).coerceIn(0, 100) else null
+                            val now = System.currentTimeMillis()
+                            if (pct != null && pct != lastReportedPct && (now - lastReportMs >= 100L || pct == 100)) {
+                                lastReportedPct = pct
+                                lastReportMs = now
+                                emitProgress(config.id, "Downloading: $pct%", pct, null, progressListener)
+                            }
                         }
 
                         override fun endTask() {}
@@ -333,6 +361,7 @@ class GitManager(private val context: Context) {
             } finally {
                 activeTransports.remove(config.id)
                 activeThreads.remove(config.id)
+                repoStore.clearSyncProgress(config.id)
             }
         }
     }
@@ -399,8 +428,10 @@ class GitManager(private val context: Context) {
 
                     cleanupStaleLocks(config.localPath)
                     if (attempt > 1) {
-                        progressListener?.invoke("Wiederhole Synchronisation ($attempt/$maxRetries)...", 10)
+                        emitProgress(config.id, "Wiederhole Synchronisation ($attempt/$maxRetries)...", null, null, progressListener)
                         try { Thread.sleep(2000L * (attempt - 1)) } catch (_: Throwable) {}
+                    } else {
+                        emitProgress(config.id, "Synchronisiere...", null, null, progressListener)
                     }
 
                     if (cancelFlag.get()) {
@@ -439,6 +470,7 @@ class GitManager(private val context: Context) {
             } finally {
                 activeTransports.remove(config.id)
                 activeThreads.remove(config.id)
+                repoStore.clearSyncProgress(config.id)
             }
         }
     }
@@ -474,6 +506,7 @@ class GitManager(private val context: Context) {
             } finally {
                 activeTransports.remove(config.id)
                 activeThreads.remove(config.id)
+                repoStore.clearSyncProgress(config.id)
             }
         }
     }
@@ -491,7 +524,15 @@ class GitManager(private val context: Context) {
         progressListener: ((String, Int) -> Unit)? = null
     ): SyncResult = runLockedWithCancel(config) { cancelFlag ->
         val token = resolveGitHubToken(config)
-        downloadReleaseAssetsForRelease(config, release, token, forceDownload = true, cancelFlag = cancelFlag, progressListener = progressListener)
+        downloadReleaseAssetsForRelease(
+            config = config,
+            release = release,
+            token = token,
+            forceDownload = true,
+            cancelFlag = cancelFlag,
+            releaseId = release.id,
+            progressListener = progressListener
+        )
     }
 
     fun cleanupLegacyGitRepoFiles(config: GitRepositoryConfig): SyncResult {
@@ -534,7 +575,7 @@ class GitManager(private val context: Context) {
             )
 
         val token = resolveGitHubToken(config)
-        progressListener?.invoke("Prüfe neuestes GitHub Release...", 10)
+        emitProgress(config.id, "Prüfe neuestes GitHub Release...", null, null, progressListener)
         val release = githubApi.getLatestReleaseSync(owner, repoName, token).getOrElse { err ->
             return SyncResult(
                 success = false,
@@ -542,7 +583,15 @@ class GitManager(private val context: Context) {
             )
         }
 
-        return downloadReleaseAssetsForRelease(config, release, token, forceDownload, cancelFlag, progressListener)
+        return downloadReleaseAssetsForRelease(
+            config = config,
+            release = release,
+            token = token,
+            forceDownload = forceDownload,
+            cancelFlag = cancelFlag,
+            releaseId = null,
+            progressListener = progressListener
+        )
     }
 
     private fun downloadReleaseAssetsForRelease(
@@ -551,6 +600,7 @@ class GitManager(private val context: Context) {
         token: String,
         forceDownload: Boolean,
         cancelFlag: java.util.concurrent.atomic.AtomicBoolean,
+        releaseId: Long? = null,
         progressListener: ((String, Int) -> Unit)?
     ): SyncResult {
         if (cancelFlag.get()) {
@@ -601,13 +651,17 @@ class GitManager(private val context: Context) {
                 return SyncResult(success = false, message = "Synchronisation durch Benutzer abgebrochen", releaseTag = release.tag_name)
             }
             val destFile = File(targetDir, asset.name)
-            progressListener?.invoke("Lade ${asset.name} (${idx + 1}/${apkAssets.size})...", 15)
+            val initialPct = if (idx == 0) null else (idx * 100) / apkAssets.size
+            emitProgress(config.id, "Lade ${asset.name} (${idx + 1}/${apkAssets.size})...", initialPct, releaseId, progressListener)
             val dlResult = githubApi.downloadReleaseAssetSync(
                 asset = asset,
                 token = token,
                 destFile = destFile,
                 isCancelled = { cancelFlag.get() },
-                progressListener = progressListener
+                progressListener = { msg, assetPct ->
+                    val overallPct = (((idx * 100) + assetPct.coerceIn(0, 100)) / apkAssets.size).coerceIn(0, 100)
+                    emitProgress(config.id, msg, overallPct, releaseId, progressListener)
+                }
             )
             dlResult.onFailure { err ->
                 val rawMsg = if (err is java.net.SocketException || err is java.net.SocketTimeoutException) {
@@ -722,6 +776,7 @@ class GitManager(private val context: Context) {
             resetJGitInflaterCache()
 
             progressListener?.invoke("Checking local status...", 20)
+            emitProgress(config.id, "Checking local status...", 20, null, progressListener)
             var status = git.status().call()
 
             // In PULL_ONLY mode, restore locally missing tracked files from Git
@@ -778,14 +833,34 @@ class GitManager(private val context: Context) {
                 if (cancelFlag.get()) {
                     return SyncResult(success = false, message = "Synchronisation durch Benutzer abgebrochen")
                 }
-                progressListener?.invoke("Pulling from remote...", 65)
+                emitProgress(config.id, "Pulling from remote...", 55, null, progressListener)
                 val headBeforePull = try { repository.resolve(Constants.HEAD) } catch (_: Throwable) { null }
                 val monitor = object : ProgressMonitor {
+                    private var currentWork = 0
+                    private var totalWork = 0
+                    private var lastReportedPct = -1
+                    private var lastReportMs = 0L
+
                     override fun start(totalTasks: Int) {}
                     override fun beginTask(title: String?, totalWork: Int) {
-                        progressListener?.invoke(title ?: "Pulling...", 0)
+                        this.totalWork = totalWork
+                        this.currentWork = 0
+                        this.lastReportedPct = -1
+                        emitProgress(config.id, title ?: "Pulling...", 55, null, progressListener)
                     }
-                    override fun update(completed: Int) {}
+                    override fun update(completed: Int) {
+                        currentWork += completed
+                        if (totalWork > 0) {
+                            val rawPct = ((currentWork * 100) / totalWork).coerceIn(0, 100)
+                            val mapped = (55 + (rawPct * 25) / 100).coerceIn(55, 80)
+                            val now = System.currentTimeMillis()
+                            if (mapped != lastReportedPct && (now - lastReportMs >= 100L || rawPct == 100)) {
+                                lastReportedPct = mapped
+                                lastReportMs = now
+                                emitProgress(config.id, "Pulling: $mapped%", mapped, null, progressListener)
+                            }
+                        }
+                    }
                     override fun endTask() {}
                     override fun isCancelled(): Boolean = cancelFlag.get()
                     override fun showDuration(enabled: Boolean) {}
@@ -833,13 +908,33 @@ class GitManager(private val context: Context) {
                 if (cancelFlag.get()) {
                     return SyncResult(success = false, message = "Synchronisation durch Benutzer abgebrochen")
                 }
-                progressListener?.invoke("Pushing commits to remote...", 85)
+                emitProgress(config.id, "Pushing commits to remote...", 80, null, progressListener)
                 val monitor = object : ProgressMonitor {
+                    private var currentWork = 0
+                    private var totalWork = 0
+                    private var lastReportedPct = -1
+                    private var lastReportMs = 0L
+
                     override fun start(totalTasks: Int) {}
                     override fun beginTask(title: String?, totalWork: Int) {
-                        progressListener?.invoke(title ?: "Pushing...", 0)
+                        this.totalWork = totalWork
+                        this.currentWork = 0
+                        this.lastReportedPct = -1
+                        emitProgress(config.id, title ?: "Pushing...", 80, null, progressListener)
                     }
-                    override fun update(completed: Int) {}
+                    override fun update(completed: Int) {
+                        currentWork += completed
+                        if (totalWork > 0) {
+                            val rawPct = ((currentWork * 100) / totalWork).coerceIn(0, 100)
+                            val mapped = (80 + (rawPct * 18) / 100).coerceIn(80, 98)
+                            val now = System.currentTimeMillis()
+                            if (mapped != lastReportedPct && (now - lastReportMs >= 100L || rawPct == 100)) {
+                                lastReportedPct = mapped
+                                lastReportMs = now
+                                emitProgress(config.id, "Pushing: $mapped%", mapped, null, progressListener)
+                            }
+                        }
+                    }
                     override fun endTask() {}
                     override fun isCancelled(): Boolean = cancelFlag.get()
                     override fun showDuration(enabled: Boolean) {}
@@ -892,7 +987,7 @@ class GitManager(private val context: Context) {
                 }
             }
 
-            progressListener?.invoke("Sync complete!", 100)
+            emitProgress(config.id, "Sync complete!", 100, null, progressListener)
             SyncResult(
                 success = true,
                 message = if (hasChanges) "Synchronized successfully" else "Already up to date",

@@ -81,3 +81,9 @@ data class SyncResult(
     val releaseTag: String? = null,
     val hasChanges: Boolean = false
 )
+
+data class SyncProgressState(
+    val percent: Int? = null,
+    val message: String = "",
+    val releaseId: Long? = null
+)

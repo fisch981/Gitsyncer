@@ -6,6 +6,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import de.fisch981.gitsyncer.model.GitRepositoryConfig
 import de.fisch981.gitsyncer.model.SshKeyEntry
+import de.fisch981.gitsyncer.model.SyncProgressState
 import de.fisch981.gitsyncer.sync.SyncScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,9 @@ class RepositoryStore(private val context: Context) {
 
     private val _notifyOnlyOnChanges = MutableStateFlow(true)
     val notifyOnlyOnChanges: StateFlow<Boolean> = _notifyOnlyOnChanges.asStateFlow()
+
+    private val _syncProgress = MutableStateFlow<Map<String, SyncProgressState>>(emptyMap())
+    val syncProgress: StateFlow<Map<String, SyncProgressState>> = _syncProgress.asStateFlow()
 
     init {
         loadRepositories()
@@ -155,6 +159,35 @@ class RepositoryStore(private val context: Context) {
             )
             _repositories.value = sorted
             prefs.edit().putString(KEY_REPOSITORIES, gson.toJson(sorted)).apply()
+        }
+        if (status != "RUNNING") {
+            clearSyncProgress(repoId)
+        }
+    }
+
+    @Synchronized
+    fun updateSyncProgress(
+        repoId: String,
+        percent: Int?,
+        message: String = "",
+        releaseId: Long? = null
+    ) {
+        val clamped = percent?.coerceIn(0, 100)
+        val updated = _syncProgress.value.toMutableMap()
+        updated[repoId] = SyncProgressState(
+            percent = clamped,
+            message = message,
+            releaseId = releaseId
+        )
+        _syncProgress.value = updated
+    }
+
+    @Synchronized
+    fun clearSyncProgress(repoId: String) {
+        if (_syncProgress.value.containsKey(repoId)) {
+            val updated = _syncProgress.value.toMutableMap()
+            updated.remove(repoId)
+            _syncProgress.value = updated
         }
     }
 

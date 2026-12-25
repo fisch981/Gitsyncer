@@ -1,30 +1,44 @@
 package de.fisch981.gitsyncer.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -200,6 +214,242 @@ fun GlidePillSegmentedControl(
 }
 
 /**
+ * Rotating circular arc indicator driven by [ForceMotionDurationScale] so it keeps animating
+ * even when Android developer options set ANIMATOR_DURATION_SCALE to 0f.
+ */
+@Composable
+fun ForceSpinningIndicator(
+    color: Color,
+    modifier: Modifier = Modifier.size(16.dp),
+    strokeWidth: Dp = 2.dp
+) {
+    val angle = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        withContext(ForceMotionDurationScale) {
+            while (true) {
+                angle.snapTo(0f)
+                angle.animateTo(
+                    targetValue = 360f,
+                    animationSpec = tween(durationMillis = 900, easing = LinearEasing)
+                )
+            }
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        drawArc(
+            color = color,
+            startAngle = angle.value,
+            sweepAngle = 270f,
+            useCenter = false,
+            style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+        )
+    }
+}
+
+/**
+ * Action button that smoothly transforms into a clickable cancel/progress fill bar.
+ * - When [isRunning] is false, renders a standard Material 3 [Button] or [OutlinedButton].
+ * - When [isRunning] is true and [progress] is null, displays a subtle horizontal shimmer sweep
+ *   with a cancel icon and ellipsis.
+ * - When [isRunning] is true and [progress] is 0..100, fills from left to right in primary color
+ *   with split-contrast text/icon clipped exactly at the fill boundary.
+ */
+@Composable
+fun FillProgressButton(
+    isRunning: Boolean,
+    progress: Int?,
+    idleText: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    idleIcon: ImageVector? = null,
+    enabled: Boolean = true,
+    outlined: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+) {
+    val haptics = LocalHapticFeedback.current
+
+    if (!isRunning) {
+        val handleClick: () -> Unit = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
+        if (outlined) {
+            OutlinedButton(
+                onClick = handleClick,
+                enabled = enabled,
+                contentPadding = contentPadding,
+                modifier = modifier
+            ) {
+                if (idleIcon != null) {
+                    Icon(idleIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(idleText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else {
+            Button(
+                onClick = handleClick,
+                enabled = enabled,
+                contentPadding = contentPadding,
+                modifier = modifier
+            ) {
+                if (idleIcon != null) {
+                    Icon(idleIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(idleText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
+
+    val clampedTarget = progress?.coerceIn(0, 100)
+    val animatedFraction = remember { Animatable((clampedTarget ?: 0) / 100f) }
+    val shimmerOffset = remember { Animatable(-0.4f) }
+
+    LaunchedEffect(clampedTarget) {
+        if (clampedTarget != null) {
+            withContext(ForceMotionDurationScale) {
+                animatedFraction.animateTo(
+                    targetValue = clampedTarget / 100f,
+                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(isRunning, clampedTarget == null) {
+        if (isRunning && clampedTarget == null) {
+            withContext(ForceMotionDurationScale) {
+                while (true) {
+                    shimmerOffset.snapTo(-0.4f)
+                    shimmerOffset.animateTo(
+                        targetValue = 1.4f,
+                        animationSpec = tween(durationMillis = 1100, easing = LinearEasing)
+                    )
+                }
+            }
+        }
+    }
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
+    val borderColor = primaryColor.copy(alpha = 0.65f)
+    val labelText = if (clampedTarget != null) "$clampedTarget %" else "…"
+
+    Surface(
+        modifier = modifier
+            .heightIn(min = 40.dp)
+            .clip(CircleShape)
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        shape = CircleShape,
+        color = trackColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Box(
+            modifier = Modifier.height(IntrinsicSize.Min),
+            contentAlignment = Alignment.Center
+        ) {
+            // Progress fill or shimmer background
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        if (clampedTarget != null) {
+                            val fillWidth = size.width * animatedFraction.value.coerceIn(0f, 1f)
+                            if (fillWidth > 0f) {
+                                drawRect(
+                                    color = primaryColor,
+                                    size = Size(fillWidth, size.height)
+                                )
+                            }
+                        } else {
+                            val sweepWidth = size.width * 0.45f
+                            val startX = shimmerOffset.value * size.width - sweepWidth / 2f
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        primaryColor.copy(alpha = 0.30f),
+                                        Color.Transparent
+                                    ),
+                                    start = Offset(startX, 0f),
+                                    end = Offset(startX + sweepWidth, 0f)
+                                )
+                            )
+                        }
+                    }
+            )
+
+            // Base content layer (visible on unfilled track)
+            Row(
+                modifier = Modifier.padding(contentPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = null,
+                    tint = onSurfaceColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = labelText,
+                    color = onSurfaceColor,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Clipped high-contrast content layer (visible inside filled primary area)
+            if (clampedTarget != null && animatedFraction.value > 0f) {
+                Row(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithContent {
+                            val clipRight = size.width * animatedFraction.value.coerceIn(0f, 1f)
+                            clipRect(right = clipRight) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                        .padding(contentPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        tint = onPrimaryColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = labelText,
+                        color = onPrimaryColor,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Smooth button content transition between an idle icon/label state and a progress indicator.
  */
 @Composable
@@ -233,7 +483,8 @@ fun ProgressButtonContent(
         if (progress.value >= 0.5f) {
             val loadingAlpha = ((progress.value - 0.5f) * 2f).coerceIn(0f, 1f)
             val loadingScale = 0.85f + 0.15f * loadingAlpha
-            CircularProgressIndicator(
+            ForceSpinningIndicator(
+                color = progressColor,
                 modifier = Modifier
                     .size(16.dp)
                     .graphicsLayer {
@@ -241,8 +492,7 @@ fun ProgressButtonContent(
                         scaleX = loadingScale
                         scaleY = loadingScale
                     },
-                strokeWidth = 2.dp,
-                color = progressColor
+                strokeWidth = 2.dp
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(

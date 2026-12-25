@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.9.0] - 2026-12-25
+
+### Deutsch
+- Inline-Fortschrittsbalken mit Prozentanzeige und Abbrechen-Funktion direkt in den Sync- und Download-Buttons (Listen- und Detailansicht) sowie zentrales Live-Progress-Tracking ergänzt
+
+### English
+- Added inline progress fill bar with percentage and cancel action directly inside sync and download buttons (list and detail views) plus centralized live progress tracking
+
 ## [1.8.0] - 2026-12-25
 
 ### Deutsch
