@@ -183,6 +183,34 @@ fun RepoDetailScreen(
         refreshData()
     }
 
+    fun startRepoSync() {
+        activeSyncJob = SyncForegroundService.launchRepoTask(appContext, repo.id) {
+            GitManager.resetCancelFlag(repo.id)
+            isLoading = true
+            repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
+            val result = withContext(Dispatchers.IO) {
+                gitManager.sync(repo)
+            }
+            isLoading = false
+            activeSyncJob = null
+            val current = repoStore.getRepository(repo.id)
+            if (current?.lastSyncStatus == "CANCELLED" || GitManager.isSyncCancelled(repo.id)) {
+                refreshData()
+                return@launchRepoTask
+            }
+            if (result.success) {
+                repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
+                val okMsg = if (repo.releaseApksOnly) result.message else strings.statusSuccess
+                Toast.makeText(appContext, okMsg, Toast.LENGTH_SHORT).show()
+            } else {
+                val status = if (result.conflicts.isNotEmpty()) "CONFLICT" else if (result.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
+                repoStore.updateRepoSyncStatus(repo.id, status, result.message)
+                Toast.makeText(appContext, "${strings.warning}: ${result.message}", Toast.LENGTH_LONG).show()
+            }
+            refreshData()
+        }
+    }
+
     LaunchedEffect(repo.releaseApksOnly) {
         if (repo.releaseApksOnly && selectedTabIndex > 1) {
             selectedTabIndex = 0
@@ -243,33 +271,7 @@ fun RepoDetailScreen(
                         }
                     } else {
                         IconButton(
-                            onClick = {
-                                activeSyncJob = SyncForegroundService.launchRepoTask(appContext, repo.id) {
-                                    GitManager.resetCancelFlag(repo.id)
-                                    isLoading = true
-                                    repoStore.updateRepoSyncStatus(repo.id, "RUNNING")
-                                    val result = withContext(Dispatchers.IO) {
-                                        gitManager.sync(repo)
-                                    }
-                                    isLoading = false
-                                    activeSyncJob = null
-                                    val current = repoStore.getRepository(repo.id)
-                                    if (current?.lastSyncStatus == "CANCELLED" || GitManager.isSyncCancelled(repo.id)) {
-                                        refreshData()
-                                        return@launchRepoTask
-                                    }
-                                    if (result.success) {
-                                        repoStore.updateRepoSyncStatus(repo.id, "SUCCESS")
-                                        val okMsg = if (repo.releaseApksOnly) result.message else strings.statusSuccess
-                                        Toast.makeText(appContext, okMsg, Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        val status = if (result.conflicts.isNotEmpty()) "CONFLICT" else if (result.message.contains("abgebrochen", ignoreCase = true)) "CANCELLED" else "FAILED"
-                                        repoStore.updateRepoSyncStatus(repo.id, status, result.message)
-                                        Toast.makeText(appContext, "${strings.warning}: ${result.message}", Toast.LENGTH_LONG).show()
-                                    }
-                                    refreshData()
-                                }
-                            }
+                            onClick = { startRepoSync() }
                         ) {
                             Icon(
                                 if (repo.releaseApksOnly) Icons.Default.Download else Icons.Default.Sync,
@@ -804,10 +806,10 @@ fun RepoDetailScreen(
                                         )
 
                                         OutlinedButton(
-                                            onClick = { refreshData() },
-                                            enabled = !isLoading
+                                            onClick = { startRepoSync() },
+                                            enabled = !isLoading && !isRepoRunning
                                         ) {
-                                            Icon(Icons.Default.Refresh, contentDescription = strings.refresh)
+                                            Icon(Icons.Default.Sync, contentDescription = strings.syncNow)
                                         }
                                     }
                                 }

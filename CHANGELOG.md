@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.9.3] - 2026-12-26
+
+### Deutsch
+- Sync-Schaltfläche neben Commit und Push in der Detailansicht löst nun eine vollständige Server-Synchronisation mit Fortschrittsanzeige aus statt nur den lokalen Status neu zu laden
+
+### English
+- Wired the sync button next to Commit and Push in repo details to trigger a full remote sync with live progress instead of only refreshing local git status
+
 ## [1.9.2] - 2026-12-25
 
 ### Deutsch
