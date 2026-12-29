@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.9.4] - 2026-12-29
+
+### Deutsch
+- APK-Benachrichtigung beim Starten der Installation automatisch entfernen
+
+### English
+- Automatically dismiss APK notification when starting installation from the notification
+
 ## [1.9.3] - 2026-12-26
 
 ### Deutsch

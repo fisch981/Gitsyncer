@@ -11,7 +11,6 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -231,15 +230,17 @@ class GitSyncWorker(
             } else if (repo.releaseApksOnly) {
                 if (apkFile != null && apkFile.exists()) {
                     try {
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
+                        val installProxyIntent = ApkInstallActivity.createIntent(
+                            context = context,
+                            notificationId = notifId,
+                            apkPath = apkFile.absolutePath,
+                            folderPath = repo.localPath,
+                            repoId = repo.id
+                        )
                         PendingIntent.getActivity(
                             context,
                             notifId + 2,
-                            installIntent,
+                            installProxyIntent,
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                         )
                     } catch (_: Exception) {

@@ -68,6 +68,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".sync.ApkInstallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".sync.GitSyncTileService"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
